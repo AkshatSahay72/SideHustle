@@ -2,6 +2,7 @@
 --extra-index-url https://download.pytorch.org/whl/cu124
 torch>=2.6.0
 torchaudio>=2.6.0
+torchvision>=0.21.0
 
 # Transcription & Audio
 faster-whisper>=1.1.0
@@ -16,6 +17,10 @@ yt-dlp>=2025.1.0
 
 # Web Automation
 playwright>=1.49.0
+
+# Web Dashboard & Control Center
+fastapi>=0.115.0
+uvicorn>=0.30.0
 
 # Utilities
 python-dotenv>=1.0.1
