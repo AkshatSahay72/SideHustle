@@ -1,30 +1,52 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark scroll-smooth">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aki Sidehustle - AutoClipper Dashboard</title>
+    <title>Aki Sidehustle - AutoClipper Studio & Control Center</title>
+    
+    <!-- Meta & SEO -->
+    <meta name="description" content="Local-first, zero-cloud-cost automated video clipping engine transforming long-form streams into viral vertical shorts for YouTube and Instagram.">
+    <meta name="theme-color" content="#0B0F17">
+    <meta name="author" content="Aki Sidehustle">
+    
+    <!-- OpenGraph -->
+    <meta property="og:title" content="Aki Sidehustle - AutoClipper Studio">
+    <meta property="og:description" content="Autonomous 6-step video clipping, transcription, subtitle burning, and upload engine.">
+    <meta property="og:type" content="website">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
                         mono: ['"JetBrains Mono"', 'monospace'],
                     },
                     colors: {
                         dark: {
+                            950: '#070A0F',
                             900: '#0B0F17',
-                            800: '#111827',
-                            700: '#1F2937',
-                            600: '#374151',
+                            850: '#0F1522',
+                            800: '#141C2B',
+                            750: '#1A2336',
+                            700: '#222E46',
+                            600: '#324263',
                         },
                         brand: {
                             gold: '#F59E0B',
+                            goldHover: '#D97706',
                             purple: '#8B5CF6',
                             cyan: '#06B6D4',
                             emerald: '#10B981',
@@ -35,268 +57,667 @@
             }
         }
     </script>
+
     <style>
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #0B0F17; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #4B5563; }
-        .glow-gold { box-shadow: 0 0 25px rgba(245, 158, 11, 0.25); }
-        .glow-cyan { box-shadow: 0 0 25px rgba(6, 182, 212, 0.25); }
+        /* Custom Smooth Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0B0F17; }
+        ::-webkit-scrollbar-thumb { background: #222E46; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #324263; }
+
+        /* Focus Visible Standards */
+        a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+            outline: 2px solid #F59E0B;
+            outline-offset: 2px;
+        }
+
+        /* Subtle Glows */
+        .glow-gold { box-shadow: 0 0 20px rgba(245, 158, 11, 0.20); }
+        .glow-gold-lg { box-shadow: 0 0 35px rgba(245, 158, 11, 0.35); }
+        .glow-cyan { box-shadow: 0 0 20px rgba(6, 182, 212, 0.20); }
+
+        /* Reduced Motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
     </style>
 </head>
-<body class="bg-dark-900 text-gray-100 font-sans min-h-screen flex flex-col custom-scrollbar">
+<body class="bg-dark-950 text-gray-100 font-sans min-h-screen flex flex-col antialiased selection:bg-brand-gold selection:text-dark-950">
 
-    <!-- Header Navigation -->
-    <header class="border-b border-dark-700 bg-dark-800/80 backdrop-blur sticky top-0 z-50 px-6 py-4">
-        <div class="max-w-7xl mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-gold to-brand-purple flex items-center justify-center font-extrabold text-dark-900 text-xl shadow-lg">
+    <!-- Accessibility Skip Link -->
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-brand-gold focus:text-dark-950 focus:font-bold focus:rounded-lg">
+        Skip to main content
+    </a>
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-dark-700 bg-dark-900/90 backdrop-blur-md sticky top-0 z-40 transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            
+            <!-- Logo / Brand -->
+            <a href="/" class="flex items-center gap-3 group focus-visible:rounded-lg" aria-label="Aki Sidehustle Dashboard Home">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-gold via-yellow-400 to-brand-purple flex items-center justify-center font-extrabold text-dark-950 text-xl shadow-md group-hover:scale-105 transition-transform" aria-hidden="true">
                     ✂️
                 </div>
                 <div>
-                    <h1 class="font-extrabold text-xl tracking-tight text-white flex items-center gap-2">
-                        AKI SIDEHUSTLE
-                        <span class="text-xs bg-brand-gold/20 text-brand-gold border border-brand-gold/40 px-2 py-0.5 rounded-full font-semibold">Local-First v1.0</span>
-                    </h1>
-                    <p class="text-xs text-gray-400">Zero-Cost Autonomous Video Clipping & Multi-Platform Engine</p>
+                    <div class="font-extrabold text-lg tracking-tight text-white flex items-center gap-2">
+                        <span>AKI SIDEHUSTLE</span>
+                        <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-brand-gold/15 text-brand-gold border border-brand-gold/30">
+                            PRO V1.0
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-gray-400 hidden sm:block">Zero-Cost Local GPU Autonomous Video Pipeline</p>
+                </div>
+            </a>
+
+            <!-- Center Navigation Links -->
+            <nav class="hidden md:flex items-center gap-1 text-xs font-semibold" aria-label="Primary Navigation">
+                <a href="#studio-section" class="px-3 py-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-dark-800 transition">Clipping Studio</a>
+                <a href="#stepper-section" class="px-3 py-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-dark-800 transition">Live Stepper</a>
+                <a href="#gallery-section" class="px-3 py-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-dark-800 transition">Shorts Gallery</a>
+                <a href="#logs-section" class="px-3 py-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-dark-800 transition">Logs & Terminal</a>
+            </nav>
+
+            <!-- Right Status Badges & Mobile Menu Toggle -->
+            <div class="flex items-center gap-3">
+                <!-- Hardware Badge -->
+                <div class="hidden lg:flex items-center gap-2 bg-dark-850 px-3 py-1.5 rounded-lg border border-dark-700 text-xs" title="NVIDIA RTX 3050 CUDA 12.4 Float16 Enabled">
+                    <span class="w-2.5 h-2.5 rounded-full bg-brand-emerald animate-pulse" aria-hidden="true"></span>
+                    <span class="text-gray-400 font-medium">GPU:</span>
+                    <span class="font-mono text-white font-semibold">RTX 3050 (fp16)</span>
+                </div>
+
+                <!-- API Key Status Badge -->
+                <div id="gemini-badge" class="flex items-center gap-2 bg-dark-850 px-3 py-1.5 rounded-lg border border-dark-700 text-xs font-mono" role="status">
+                    <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>
+                    <span class="text-gray-400">Gemini: Loading...</span>
+                </div>
+
+                <!-- Mobile Drawer Toggle Button -->
+                <button id="mobile-menu-btn" type="button" onclick="toggleMobileDrawer()" class="md:hidden p-2 rounded-lg bg-dark-850 border border-dark-700 text-gray-300 hover:text-white focus-visible:ring-2 focus-visible:ring-brand-gold" aria-label="Toggle system details drawer" aria-expanded="false" aria-controls="mobile-drawer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Drawer -->
+        <div id="mobile-drawer" class="hidden md:hidden border-t border-dark-700 bg-dark-900 px-4 py-4 space-y-3" role="region" aria-label="Mobile Navigation and System Details">
+            <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                <div class="p-2.5 rounded-lg bg-dark-850 border border-dark-700">
+                    <span class="text-gray-400 block text-[10px]">HARDWARE</span>
+                    <span class="text-white font-semibold">RTX 3050 6GB</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-dark-850 border border-dark-700">
+                    <span class="text-gray-400 block text-[10px]">OPSEC PROFILE</span>
+                    <span class="text-brand-cyan font-semibold">./chrome_profile/</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-dark-850 border border-dark-700">
+                    <span class="text-gray-400 block text-[10px]">CLOUD COSTS</span>
+                    <span class="text-brand-emerald font-bold">$0.00 (Zero)</span>
+                </div>
+                <div class="p-2.5 rounded-lg bg-dark-850 border border-dark-700">
+                    <span class="text-gray-400 block text-[10px]">STORAGE FREE</span>
+                    <span id="mobile-disk-free" class="text-white font-semibold">Checking...</span>
                 </div>
             </div>
-
-            <!-- OPSEC & Hardware Badges -->
-            <div class="hidden md:flex items-center gap-4 text-xs">
-                <div class="flex items-center gap-2 bg-dark-900 px-3 py-1.5 rounded-lg border border-dark-700">
-                    <span class="w-2.5 h-2.5 rounded-full bg-brand-emerald animate-pulse"></span>
-                    <span class="text-gray-400">GPU:</span>
-                    <span class="font-semibold text-white font-mono">RTX 3050 (CUDA fp16)</span>
-                </div>
-                <div class="flex items-center gap-2 bg-dark-900 px-3 py-1.5 rounded-lg border border-dark-700">
-                    <span class="text-gray-400">Profile:</span>
-                    <span class="font-semibold text-brand-cyan font-mono">./chrome_profile/</span>
-                </div>
-                <div class="flex items-center gap-2 bg-dark-900 px-3 py-1.5 rounded-lg border border-dark-700">
-                    <span class="text-gray-400">Cloud Cost:</span>
-                    <span class="font-bold text-brand-emerald">$0.00</span>
-                </div>
+            <div class="flex flex-col gap-1 pt-2 border-t border-dark-800 text-sm font-medium">
+                <a href="#studio-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-lg text-gray-300 hover:bg-dark-800">Clipping Studio</a>
+                <a href="#stepper-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-lg text-gray-300 hover:bg-dark-800">Live Stepper</a>
+                <a href="#gallery-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-lg text-gray-300 hover:bg-dark-800">Shorts Gallery</a>
+                <a href="#logs-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-lg text-gray-300 hover:bg-dark-800">Logs & Terminal</a>
             </div>
         </div>
     </header>
 
-    <!-- Main Content -->
-    <main class="max-w-7xl mx-auto px-6 py-8 flex-1 w-full grid grid-cols-1 lg:grid-cols-12 gap-8">
+    <!-- Floating Toast Notification System -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true"></div>
 
-        <!-- Left Column: Controls & Presets (5 cols) -->
-        <div class="lg:col-span-5 space-y-6">
+    <!-- Main Content Container -->
+    <main id="main-content" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
 
-            <!-- Control Card -->
-            <div class="bg-dark-800 border border-dark-700 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-                <div class="absolute -right-16 -top-16 w-40 h-40 bg-brand-gold/10 rounded-full blur-3xl pointer-events-none"></div>
+        <!-- Top Overview Stats Grid -->
+        <section aria-label="System Metrics Overview" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="p-4 rounded-2xl bg-dark-850 border border-dark-700/80 shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-1">Local VRAM Acceleration</span>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-xl font-extrabold text-white">CUDA fp16</span>
+                    <span class="text-xs text-brand-emerald font-semibold font-mono">RTX 3050</span>
+                </div>
+                <span class="text-[11px] text-gray-500 mt-1 block">Hardware-accelerated whisper</span>
+            </div>
 
-                <h2 class="text-lg font-bold text-white mb-4 flex items-center justify-between">
-                    <span>Target & Niche Setup</span>
-                    <span id="gemini-status" class="text-xs font-mono text-gray-400">Checking API...</span>
-                </h2>
+            <div class="p-4 rounded-2xl bg-dark-850 border border-dark-700/80 shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-1">Isolated Browser Profile</span>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-xl font-extrabold text-brand-cyan truncate">./chrome_profile</span>
+                </div>
+                <span class="text-[11px] text-gray-500 mt-1 block">Zero cookie/identity leakage</span>
+            </div>
 
-                <!-- Preset Chips -->
-                <div class="mb-4">
-                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-2">Popular Presets</label>
-                    <div class="flex flex-wrap gap-2" id="preset-container">
-                        <button onclick="setQuery('GTA 6 stream funny moments')" class="text-xs bg-dark-700 hover:bg-brand-gold hover:text-dark-900 text-gray-200 px-3 py-1.5 rounded-lg font-medium transition">🎮 GTA 6 Streams</button>
-                        <button onclick="setQuery('Joe Rogan funniest podcast moments')" class="text-xs bg-dark-700 hover:bg-brand-gold hover:text-dark-900 text-gray-200 px-3 py-1.5 rounded-lg font-medium transition">🎙️ Podcasts / Rogan</button>
-                        <button onclick="setQuery('Twitch streamer rage and funny fails')" class="text-xs bg-dark-700 hover:bg-brand-gold hover:text-dark-900 text-gray-200 px-3 py-1.5 rounded-lg font-medium transition">💥 Streamer Fails</button>
-                        <button onclick="setQuery('Valorant funny moments stream')" class="text-xs bg-dark-700 hover:bg-brand-gold hover:text-dark-900 text-gray-200 px-3 py-1.5 rounded-lg font-medium transition">🔫 Valorant / FPS</button>
+            <div class="p-4 rounded-2xl bg-dark-850 border border-dark-700/80 shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-1">Disk Storage Reserved</span>
+                <div class="flex items-baseline gap-2">
+                    <span id="disk-free-val" class="text-xl font-extrabold text-white">-- GB</span>
+                    <span class="text-xs text-gray-400 font-mono">Free SSD</span>
+                </div>
+                <span id="temp-size-val" class="text-[11px] text-gray-500 mt-1 block">Temp Cache: 0.0 MB</span>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-dark-850 border border-dark-700/80 shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-gray-400 block mb-1">Shorts Generated</span>
+                <div class="flex items-baseline gap-2">
+                    <span id="total-shorts-badge" class="text-xl font-extrabold text-brand-gold">0</span>
+                    <span class="text-xs text-gray-400 font-mono">Vertical 9:16</span>
+                </div>
+                <span class="text-[11px] text-gray-500 mt-1 block">Auto-burned Hormozi subtitles</span>
+            </div>
+        </section>
+
+        <!-- Studio & Stepper Dual Column -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+            <!-- LEFT: Studio Configuration Card (5 Cols) -->
+            <section id="studio-section" aria-labelledby="studio-heading" class="lg:col-span-5 space-y-6">
+                <div class="bg-dark-850 border border-dark-700 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+                    <div class="absolute -right-20 -top-20 w-48 h-48 bg-brand-gold/10 rounded-full blur-3xl pointer-events-none" aria-hidden="true"></div>
+
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 id="studio-heading" class="text-lg font-bold text-white flex items-center gap-2">
+                            <span>Target & Niche Studio</span>
+                        </h2>
+                        <span class="text-xs font-mono text-gray-400 px-2.5 py-1 rounded-md bg-dark-900 border border-dark-700">Nightly Ready</span>
+                    </div>
+
+                    <!-- Presets -->
+                    <div class="mb-5">
+                        <label class="text-xs font-bold text-gray-300 uppercase tracking-wider block mb-2">Quick Niche Presets</label>
+                        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Target niche presets">
+                            <button type="button" onclick="setPreset('GTA 6 stream funny moments', this)" class="preset-btn text-left p-2.5 rounded-xl border border-dark-700 bg-dark-900 hover:border-brand-gold/50 hover:bg-dark-800 transition text-xs font-medium text-gray-200 flex items-center gap-2">
+                                <span class="text-base" aria-hidden="true">🎮</span>
+                                <div>
+                                    <div class="font-bold text-white">GTA 6 Streams</div>
+                                    <div class="text-[10px] text-gray-400">Reactions & fails</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('Joe Rogan funniest podcast moments', this)" class="preset-btn text-left p-2.5 rounded-xl border border-dark-700 bg-dark-900 hover:border-brand-gold/50 hover:bg-dark-800 transition text-xs font-medium text-gray-200 flex items-center gap-2">
+                                <span class="text-base" aria-hidden="true">🎙️</span>
+                                <div>
+                                    <div class="font-bold text-white">Podcasts</div>
+                                    <div class="text-[10px] text-gray-400">Rogan & guests</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('Twitch streamer rage and funny fails', this)" class="preset-btn text-left p-2.5 rounded-xl border border-dark-700 bg-dark-900 hover:border-brand-gold/50 hover:bg-dark-800 transition text-xs font-medium text-gray-200 flex items-center gap-2">
+                                <span class="text-base" aria-hidden="true">💥</span>
+                                <div>
+                                    <div class="font-bold text-white">Streamer Fails</div>
+                                    <div class="text-[10px] text-gray-400">Loud reactions</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('Valorant funny moments stream clips', this)" class="preset-btn text-left p-2.5 rounded-xl border border-dark-700 bg-dark-900 hover:border-brand-gold/50 hover:bg-dark-800 transition text-xs font-medium text-gray-200 flex items-center gap-2">
+                                <span class="text-base" aria-hidden="true">🔫</span>
+                                <div>
+                                    <div class="font-bold text-white">Valorant / FPS</div>
+                                    <div class="text-[10px] text-gray-400">Aces & glitches</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Target Form -->
+                    <form id="clip-form" onsubmit="event.preventDefault(); triggerPipeline();" class="space-y-4">
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="target-query" class="text-xs font-bold text-gray-300">
+                                    Target Query or Direct YouTube URL <span class="text-brand-rose">*</span>
+                                </label>
+                                <span id="input-type-badge" class="text-[10px] font-mono text-gray-400 bg-dark-900 px-2 py-0.5 rounded border border-dark-700">Keyword Search</span>
+                            </div>
+                            <input 
+                                id="target-query" 
+                                type="text" 
+                                required
+                                value="GTA 6 stream funny moments" 
+                                placeholder="e.g. GTA 6 gameplay fails or https://youtube.com/watch?v=..." 
+                                oninput="validateInputType(this.value)"
+                                class="w-full bg-dark-900 border border-dark-600 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 font-mono focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition duration-150"
+                                aria-describedby="target-query-hint"
+                            >
+                            <p id="target-query-hint" class="text-[11px] text-gray-500 mt-1">Accepts any YouTube stream/video URL or dynamic search query.</p>
+                        </div>
+
+                        <!-- Chunk & Subtitle Controls -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="chunk-duration" class="text-xs font-bold text-gray-300 block mb-1.5">Stream Chunk Limit</label>
+                                <select id="chunk-duration" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2.5 text-sm text-white focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition">
+                                    <option value="300">5 Minutes (~50MB)</option>
+                                    <option value="600" selected>10 Minutes (Safe VRAM)</option>
+                                    <option value="900">15 Minutes</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="subtitle-color" class="text-xs font-bold text-gray-300 block mb-1.5">Subtitle Word Highlight</label>
+                                <select id="subtitle-color" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2.5 text-sm text-white font-mono focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition">
+                                    <option value="&H00FFFF&" selected>Yellow (Hormozi)</option>
+                                    <option value="&H00FF00&">Neon Green</option>
+                                    <option value="&HFFFF00&">Electric Cyan</option>
+                                    <option value="&H0066FF&">Fiery Orange</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Auto Upload Switch -->
+                        <div class="p-3.5 bg-dark-900 rounded-xl border border-dark-700 flex items-center justify-between">
+                            <div>
+                                <label for="auto-upload" class="text-xs font-bold text-white block cursor-pointer">Auto-Upload to Platforms</label>
+                                <p class="text-[11px] text-gray-400">Headless Playwright upload to YouTube Shorts & Instagram Reels</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer ml-3">
+                                <input type="checkbox" id="auto-upload" class="sr-only peer">
+                                <div class="w-11 h-6 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-emerald"></div>
+                                <span class="sr-only">Toggle automatic multi-platform publishing</span>
+                            </label>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex items-center gap-3 pt-2">
+                            <button 
+                                id="run-btn" 
+                                type="submit" 
+                                class="flex-1 py-3.5 px-6 rounded-xl font-bold text-dark-950 bg-gradient-to-r from-brand-gold to-yellow-400 hover:from-yellow-400 hover:to-brand-gold shadow-lg glow-gold hover:glow-gold-lg transition duration-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                            >
+                                <span id="btn-icon" aria-hidden="true">⚡</span>
+                                <span id="btn-text">Start AutoClipper Job</span>
+                            </button>
+
+                            <button 
+                                id="cancel-btn" 
+                                type="button" 
+                                onclick="cancelPipeline()" 
+                                class="hidden py-3.5 px-4 rounded-xl font-semibold text-brand-rose bg-dark-900 hover:bg-brand-rose/20 border border-brand-rose/40 transition duration-200 text-sm"
+                                aria-label="Cancel running pipeline job"
+                            >
+                                Stop Job
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- RIGHT: Live 6-Step Stepper & Progress Monitor (7 Cols) -->
+            <section id="stepper-section" aria-labelledby="stepper-heading" class="lg:col-span-7 space-y-6">
+                <div class="bg-dark-850 border border-dark-700 rounded-2xl p-6 shadow-xl">
+                    <div class="flex items-center justify-between mb-5">
+                        <div>
+                            <h2 id="stepper-heading" class="text-lg font-bold text-white flex items-center gap-2">
+                                <span>Autonomous 6-Step Pipeline</span>
+                            </h2>
+                            <p class="text-xs text-gray-400">Live orchestration of GPU transcription, AI highlights, and render</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-gray-500 block uppercase font-mono tracking-wider">ELAPSED</span>
+                            <span id="elapsed-counter" class="text-sm font-mono text-brand-gold font-bold" role="timer" aria-live="off">0.0s</span>
+                        </div>
+                    </div>
+
+                    <!-- Steps List -->
+                    <div class="space-y-3 font-mono text-xs" role="list">
+                        
+                        <!-- Step 1 -->
+                        <div id="step-1" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    1
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 1: Bulk Ingest (yt-dlp)</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">1080p stream capture in 10-minute segment</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+
+                        <!-- Step 2 -->
+                        <div id="step-2" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    2
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 2: Local GPU Whisper</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">RTX 3050 CUDA float16 word_timestamps</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+
+                        <!-- Step 3 -->
+                        <div id="step-3" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    3
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 3: Gemini Highlight Detection</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">Continuous 30-59s viral hook & SEO tags</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+
+                        <!-- Step 4 -->
+                        <div id="step-4" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    4
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 4: Animated Subtitles (.ass)</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">Hormozi style with active word highlight</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+
+                        <!-- Step 5 -->
+                        <div id="step-5" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    5
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 5: FFmpeg 9:16 Vertical Render</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">Hardware crop & burn subtitles to output/</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+
+                        <!-- Step 6 -->
+                        <div id="step-6" class="step-card flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-dark-700 transition" role="listitem">
+                            <div class="flex items-center gap-3">
+                                <div class="step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-400">
+                                    6
+                                </div>
+                                <div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 6: Headless Multi-Platform Upload</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">YouTube Shorts & Instagram Reels via Playwright</div>
+                                </div>
+                            </div>
+                            <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
+                        </div>
+                    </div>
+
+                    <!-- Live Details Bar -->
+                    <div class="mt-4 p-3.5 bg-dark-900 rounded-xl border border-dark-700/80 flex items-center gap-3">
+                        <span class="w-3 h-3 rounded-full bg-brand-gold animate-ping" aria-hidden="true"></span>
+                        <div class="text-xs text-gray-300 font-mono truncate" id="pipeline-details" role="status" aria-live="polite">
+                            System Idle. Ready to launch job.
+                        </div>
                     </div>
                 </div>
+            </section>
+        </div>
 
-                <!-- Input Query or URL -->
-                <div class="space-y-4">
-                    <div>
-                        <label class="text-xs font-semibold text-gray-400 block mb-1">Search Query or Exact YouTube URL</label>
-                        <input id="target-query" type="text" value="GTA 6 stream funny moments" placeholder="e.g. GTA 6 stream or https://youtube.com/watch?v=..." 
-                            class="w-full bg-dark-900 border border-dark-600 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-gold transition font-mono">
+        <!-- Rendered Shorts Gallery Section -->
+        <section id="gallery-section" aria-labelledby="gallery-heading" class="bg-dark-850 border border-dark-700 rounded-2xl p-6 shadow-xl space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 id="gallery-heading" class="text-lg font-bold text-white flex items-center gap-2">
+                        <span>Generated Vertical Shorts</span>
+                        <span id="gallery-count-badge" class="text-xs font-mono bg-dark-700 text-brand-gold px-2 py-0.5 rounded-full font-bold">0</span>
+                    </h2>
+                    <p class="text-xs text-gray-400">Ready for review or instant download from your local `./output/` directory</p>
+                </div>
+
+                <!-- Search and Sorting Toolbar -->
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <label for="gallery-search" class="sr-only">Search generated videos</label>
+                        <input 
+                            id="gallery-search" 
+                            type="search" 
+                            placeholder="Filter shorts..." 
+                            oninput="filterVideos(this.value)"
+                            class="bg-dark-900 border border-dark-700 rounded-xl px-3.5 py-1.5 text-xs text-white placeholder-gray-500 focus:border-brand-gold focus:outline-none font-mono"
+                        >
                     </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="text-xs font-semibold text-gray-400 block mb-1">Chunk Duration</label>
-                            <select id="chunk-duration" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-gold transition">
-                                <option value="300">5 Minutes</option>
-                                <option value="600" selected>10 Minutes (Safe VRAM)</option>
-                                <option value="900">15 Minutes</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="text-xs font-semibold text-gray-400 block mb-1">Subtitle Highlight Color</label>
-                            <select id="subtitle-color" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-brand-gold transition font-mono">
-                                <option value="&H00FFFF&" selected>Yellow (Hormozi)</option>
-                                <option value="&H00FF00&">Neon Green</option>
-                                <option value="&HFFFF00&">Electric Cyan</option>
-                                <option value="&H0066FF&">Fiery Orange</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Auto Upload Checkbox -->
-                    <div class="flex items-center justify-between p-3 bg-dark-900 rounded-xl border border-dark-700">
-                        <div>
-                            <p class="text-xs font-semibold text-white">Auto-Publish to Platforms</p>
-                            <p class="text-[11px] text-gray-400">Upload to YouTube Shorts & Instagram Reels via Playwright</p>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="auto-upload" class="sr-only peer">
-                            <div class="w-11 h-6 bg-dark-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-emerald"></div>
-                        </label>
-                    </div>
-
-                    <!-- CTA Button -->
-                    <button id="run-btn" onclick="triggerPipeline()" 
-                        class="w-full py-3.5 px-6 rounded-xl font-bold text-dark-900 bg-gradient-to-r from-brand-gold to-yellow-400 hover:from-yellow-400 hover:to-brand-gold shadow-lg glow-gold transition duration-200 flex items-center justify-center gap-2">
-                        <span id="btn-icon">⚡</span>
-                        <span id="btn-text">Start AutoClipper Job</span>
+                    
+                    <button 
+                        type="button" 
+                        onclick="fetchVideos(true)" 
+                        class="p-2 rounded-xl bg-dark-900 border border-dark-700 text-gray-300 hover:text-white hover:border-brand-gold transition"
+                        title="Refresh video gallery"
+                        aria-label="Refresh video gallery"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                     </button>
                 </div>
             </div>
 
-            <!-- Pipeline Stepper Status -->
-            <div class="bg-dark-800 border border-dark-700 rounded-2xl p-6 shadow-xl">
-                <h3 class="text-sm font-bold text-white mb-4 uppercase tracking-wider text-gray-400 flex items-center justify-between">
-                    <span>Pipeline Progress</span>
-                    <span id="elapsed-counter" class="text-xs font-mono text-brand-gold">0.0s</span>
-                </h3>
-
-                <div class="space-y-3 font-mono text-xs">
-                    <div id="step-1" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">1</span>
-                            <span>Ingest (yt-dlp chunk)</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-
-                    <div id="step-2" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">2</span>
-                            <span>Local GPU Whisper (CUDA fp16)</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-
-                    <div id="step-3" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">3</span>
-                            <span>Gemini AI Highlight Selection</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-
-                    <div id="step-4" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">4</span>
-                            <span>Animated Hormozi Subtitles (.ass)</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-
-                    <div id="step-5" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">5</span>
-                            <span>FFmpeg 9:16 Vertical Render</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-
-                    <div id="step-6" class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-dark-700">
-                        <div class="flex items-center gap-3">
-                            <span class="step-num w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-[10px] font-bold">6</span>
-                            <span>Playwright Multi-Platform Upload</span>
-                        </div>
-                        <span class="step-status text-gray-500">Waiting</span>
-                    </div>
-                </div>
-
-                <div id="pipeline-details" class="mt-4 p-3 bg-dark-900/50 rounded-xl border border-dark-700 text-xs text-gray-300 font-mono break-all">
-                    Idle. Ready to launch job.
-                </div>
+            <!-- Video Grid Container -->
+            <div id="video-gallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" role="region" aria-label="Shorts Gallery">
+                <!-- Populated dynamically via JavaScript -->
             </div>
-        </div>
+        </section>
 
-        <!-- Right Column: Terminal Logs & Video Gallery (7 cols) -->
-        <div class="lg:col-span-7 space-y-6">
-
-            <!-- Terminal Logs -->
-            <div class="bg-dark-800 border border-dark-700 rounded-2xl p-6 shadow-xl flex flex-col h-[340px]">
-                <div class="flex items-center justify-between pb-3 border-b border-dark-700 mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
-                        <span class="w-3 h-3 rounded-full bg-yellow-500 inline-block"></span>
-                        <span class="w-3 h-3 rounded-full bg-green-500 inline-block"></span>
-                        <span class="text-xs font-mono text-gray-400 ml-2">pipeline.log (Live)</span>
-                    </div>
-                    <button onclick="fetchLogs()" class="text-xs text-brand-gold hover:underline font-mono">Refresh</button>
+        <!-- Live Terminal Console Section -->
+        <section id="logs-section" aria-labelledby="terminal-heading" class="bg-dark-850 border border-dark-700 rounded-2xl p-6 shadow-xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-dark-700">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-red-500 inline-block" aria-hidden="true"></span>
+                    <span class="w-3 h-3 rounded-full bg-yellow-500 inline-block" aria-hidden="true"></span>
+                    <span class="w-3 h-3 rounded-full bg-green-500 inline-block" aria-hidden="true"></span>
+                    <h2 id="terminal-heading" class="text-xs font-mono font-bold text-gray-300 ml-2">Console Live Logs (`pipeline.log`)</h2>
                 </div>
-                <div id="terminal-logs" class="flex-1 bg-dark-900 rounded-xl p-4 font-mono text-[11px] text-gray-300 overflow-y-auto space-y-1 custom-scrollbar">
-                    <p class="text-gray-500">// Connected to Aki Sidehustle Engine...</p>
+
+                <!-- Terminal Actions -->
+                <div class="flex items-center gap-3 text-xs font-mono">
+                    <label class="flex items-center gap-1.5 text-gray-400 cursor-pointer">
+                        <input id="autoscroll-toggle" type="checkbox" checked class="rounded border-dark-700 bg-dark-900 text-brand-gold focus:ring-0">
+                        <span>Auto-scroll</span>
+                    </label>
+                    <button type="button" onclick="copyLogs()" class="text-gray-400 hover:text-white transition">Copy</button>
+                    <button type="button" onclick="confirmClearLogs()" class="text-gray-400 hover:text-brand-rose transition">Clear</button>
                 </div>
             </div>
 
-            <!-- Output Videos Gallery -->
-            <div class="bg-dark-800 border border-dark-700 rounded-2xl p-6 shadow-xl">
-                <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-sm font-bold text-white uppercase tracking-wider text-gray-400">
-                        Rendered Viral Shorts (<span id="video-count">0</span>)
-                    </h3>
-                    <button onclick="fetchVideos()" class="text-xs text-brand-gold hover:underline font-mono">Refresh Gallery</button>
-                </div>
-
-                <div id="video-gallery" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[460px] overflow-y-auto pr-2 custom-scrollbar">
-                    <div class="col-span-2 text-center py-12 text-gray-500 text-xs font-mono">
-                        No clips rendered yet. Start your first job to generate 9:16 vertical shorts!
-                    </div>
-                </div>
+            <!-- Terminal Output -->
+            <div 
+                id="terminal-logs" 
+                class="bg-dark-950 rounded-xl p-4 font-mono text-xs text-gray-300 h-64 overflow-y-auto space-y-1 custom-scrollbar focus:outline-none" 
+                tabindex="0"
+                aria-label="Live logs terminal output"
+                role="log"
+                aria-live="polite"
+            >
+                <p class="text-gray-500">// Aki Sidehustle Engine initialized. Monitoring logs...</p>
             </div>
-        </div>
+        </section>
     </main>
 
+    <!-- Generic Accessible Modal (Confirmation Dialog) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-dark-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+        <div class="bg-dark-850 border border-dark-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 id="modal-title" class="text-base font-bold text-white">Confirm Action</h3>
+            <p id="modal-desc" class="text-xs text-gray-300 leading-relaxed">Are you sure you want to proceed?</p>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button id="modal-cancel-btn" type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-gray-300 bg-dark-800 hover:bg-dark-700 border border-dark-700 transition">
+                    Cancel
+                </button>
+                <button id="modal-confirm-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-brand-rose hover:bg-rose-600 transition">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Footer -->
-    <footer class="border-t border-dark-700 bg-dark-800 px-6 py-4 text-center text-xs text-gray-500">
-        Aki Sidehustle AutoClipper &copy; 2026. 100% Local GPU Execution & Zero Cloud Costs.
+    <footer class="border-t border-dark-700 bg-dark-900 px-6 py-6 text-center text-xs text-gray-500 mt-auto">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p>Aki Sidehustle &copy; <span id="current-year">2026</span>. 100% Local GPU Execution & Zero Cloud Costs.</p>
+            <div class="flex items-center gap-4 text-gray-400 text-xs font-mono">
+                <span>Hardware: RTX 3050</span>
+                <span>•</span>
+                <span>OPSEC: Cleaned Temp</span>
+                <span>•</span>
+                <span>Whisper: Float16</span>
+            </div>
+        </div>
     </footer>
 
-    <!-- App JavaScript -->
+    <!-- App JavaScript Logic -->
     <script>
+        let allVideos = [];
         let isPolling = false;
+        let lastLogLines = [];
 
-        function setQuery(text) {
-            document.getElementById('target-query').value = text;
+        // Dynamic Current Year
+        document.getElementById('current-year').innerText = new Date().getFullYear();
+
+        // Toast Notification System
+        function showToast(title, message, type = 'info', duration = 4000) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const borderColors = {
+                success: 'border-brand-emerald text-brand-emerald',
+                error: 'border-brand-rose text-brand-rose',
+                warning: 'border-brand-gold text-brand-gold',
+                info: 'border-brand-cyan text-brand-cyan',
+            };
+
+            const icons = {
+                success: '✓',
+                error: '✕',
+                warning: '⚠',
+                info: 'ℹ',
+            };
+
+            toast.className = `pointer-events-auto p-4 rounded-xl bg-dark-850 border ${borderColors[type] || borderColors.info} shadow-2xl flex items-start gap-3 transform transition-all duration-300 translate-y-2 opacity-0 text-xs`;
+            toast.innerHTML = `
+                <div class="font-bold text-sm leading-none mt-0.5">${icons[type] || 'ℹ'}</div>
+                <div class="flex-1">
+                    <div class="font-bold text-white text-xs">${title}</div>
+                    <div class="text-gray-300 text-[11px] mt-0.5 leading-snug">${message}</div>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="text-gray-400 hover:text-white font-mono text-sm leading-none ml-1">&times;</button>
+            `;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
         }
 
-        async function initDashboard() {
-            try {
-                const res = await fetch('/api/settings');
-                const data = await res.json();
-                const statusSpan = document.getElementById('gemini-status');
-                if (data.has_gemini_key) {
-                    statusSpan.innerHTML = '<span class="text-brand-emerald">● Gemini Key Loaded</span>';
-                } else {
-                    statusSpan.innerHTML = '<span class="text-brand-rose">● No API Key in .env</span>';
-                }
-            } catch (e) {
-                console.error(e);
+        // Preset Selector
+        function setPreset(queryText, btnElement) {
+            document.getElementById('target-query').value = queryText;
+            validateInputType(queryText);
+            
+            // Highlight active button
+            document.querySelectorAll('.preset-btn').forEach(b => {
+                b.classList.remove('border-brand-gold', 'bg-dark-800');
+            });
+            if (btnElement) {
+                btnElement.classList.add('border-brand-gold', 'bg-dark-800');
             }
-            fetchVideos();
-            fetchLogs();
-            startStatusPolling();
+            showToast('Preset Selected', queryText, 'info', 2500);
         }
 
+        // Input validation badge (URL vs Search Keyword)
+        function validateInputType(val) {
+            const badge = document.getElementById('input-type-badge');
+            if (!val) {
+                badge.innerText = 'Empty';
+                badge.className = 'text-[10px] font-mono text-gray-500 bg-dark-900 px-2 py-0.5 rounded border border-dark-700';
+                return;
+            }
+            if (val.startsWith('http://') || val.startsWith('https://')) {
+                badge.innerText = 'Direct URL Target';
+                badge.className = 'text-[10px] font-mono text-brand-cyan bg-brand-cyan/10 px-2 py-0.5 rounded border border-brand-cyan/30';
+            } else {
+                badge.innerText = 'Keyword Query';
+                badge.className = 'text-[10px] font-mono text-brand-gold bg-brand-gold/10 px-2 py-0.5 rounded border border-brand-gold/30';
+            }
+        }
+
+        // Mobile Drawer Toggle
+        function toggleMobileDrawer() {
+            const drawer = document.getElementById('mobile-drawer');
+            const btn = document.getElementById('mobile-menu-btn');
+            const isHidden = drawer.classList.contains('hidden');
+            if (isHidden) {
+                drawer.classList.remove('hidden');
+                btn.setAttribute('aria-expanded', 'true');
+            } else {
+                drawer.classList.add('hidden');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        }
+
+        // Modal Logic
+        let modalConfirmCallback = null;
+        function showModal(title, description, onConfirm, confirmText = 'Confirm', isDestructive = true) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-desc').innerText = description;
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            confirmBtn.innerText = confirmText;
+            confirmBtn.className = isDestructive
+                ? 'px-4 py-2 rounded-xl text-xs font-bold text-white bg-brand-rose hover:bg-rose-600 transition'
+                : 'px-4 py-2 rounded-xl text-xs font-bold text-dark-950 bg-brand-gold hover:bg-yellow-400 transition';
+
+            modalConfirmCallback = onConfirm;
+            confirmBtn.onclick = () => {
+                if (modalConfirmCallback) modalConfirmCallback();
+                closeModal();
+            };
+
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            document.getElementById('modal-cancel-btn').focus();
+        }
+
+        function closeModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            modalConfirmCallback = null;
+        }
+
+        // Close modal on Escape
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !document.getElementById('confirm-modal').classList.contains('hidden')) {
+                closeModal();
+            }
+        });
+
+        // Trigger Clipping Pipeline
         async function triggerPipeline() {
-            const query = document.getElementById('target-query').value;
-            const chunkSeconds = parseInt(document.getElementById('chunk-duration').value);
+            const query = document.getElementById('target-query').value.trim();
+            const chunkSeconds = parseInt(document.getElementById('chunk-duration').value, 10);
             const activeColor = document.getElementById('subtitle-color').value;
             const autoUpload = document.getElementById('auto-upload').checked;
 
+            if (!query) {
+                showToast('Input Required', 'Please enter a search query or a valid YouTube URL.', 'warning');
+                document.getElementById('target-query').focus();
+                return;
+            }
+
             const btn = document.getElementById('run-btn');
+            const cancelBtn = document.getElementById('cancel-btn');
             btn.disabled = true;
             document.getElementById('btn-icon').innerText = '⏳';
-            document.getElementById('btn-text').innerText = 'Starting Job...';
+            document.getElementById('btn-text').innerText = 'Starting Pipeline...';
 
             try {
                 const res = await fetch('/api/run', {
@@ -312,52 +733,78 @@
 
                 if (!res.ok) {
                     const err = await res.json();
-                    alert("Error starting job: " + (err.detail || "Unknown error"));
+                    showToast('Failed to Start Job', err.detail || 'Server rejected run request.', 'error');
                     btn.disabled = false;
                     document.getElementById('btn-icon').innerText = '⚡';
                     document.getElementById('btn-text').innerText = 'Start AutoClipper Job';
                 } else {
-                    console.log("Job started!");
+                    showToast('Job Initiated', `Target: ${query}`, 'success');
+                    cancelBtn.classList.remove('hidden');
+                    fetchStatus();
                 }
             } catch (err) {
-                alert("Network error: " + err);
+                showToast('Network Error', String(err), 'error');
                 btn.disabled = false;
                 document.getElementById('btn-icon').innerText = '⚡';
                 document.getElementById('btn-text').innerText = 'Start AutoClipper Job';
             }
         }
 
+        // Cancel Pipeline
+        async function cancelPipeline() {
+            showModal(
+                'Cancel Pipeline Job?',
+                'Are you sure you want to stop the current video processing job? Any temporary files will be cleaned up.',
+                async () => {
+                    try {
+                        const res = await fetch('/api/cancel', {method: 'POST'});
+                        const data = await res.json();
+                        showToast('Job Cancellation', data.message || 'Cancelled', 'info');
+                    } catch (e) {
+                        showToast('Error', String(e), 'error');
+                    }
+                },
+                'Stop Job',
+                true
+            );
+        }
+
+        // Stepper UI Updater
         function updateStepUI(stepNum, status) {
             for (let i = 1; i <= 6; i++) {
                 const stepEl = document.getElementById(`step-${i}`);
-                const numEl = stepEl.querySelector('.step-num');
+                if (!stepEl) continue;
+                const iconEl = stepEl.querySelector('.step-icon');
                 const statusEl = stepEl.querySelector('.step-status');
 
                 if (i < stepNum) {
-                    numEl.className = 'step-num w-6 h-6 rounded-full bg-brand-emerald text-dark-900 flex items-center justify-center text-[10px] font-bold';
-                    numEl.innerText = '✓';
-                    statusEl.className = 'step-status text-brand-emerald';
+                    iconEl.className = 'step-icon w-8 h-8 rounded-lg bg-brand-emerald/20 text-brand-emerald border border-brand-emerald/40 flex items-center justify-center font-bold text-xs';
+                    iconEl.innerHTML = '✓';
+                    statusEl.className = 'step-status px-2.5 py-1 rounded-md bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30 font-semibold text-[11px]';
                     statusEl.innerText = 'Completed';
                 } else if (i === stepNum) {
-                    numEl.className = 'step-num w-6 h-6 rounded-full bg-brand-gold text-dark-900 flex items-center justify-center text-[10px] font-bold animate-pulse';
-                    numEl.innerText = i;
-                    statusEl.className = 'step-status text-brand-gold font-bold';
-                    statusEl.innerText = status === 'completed' ? 'Done' : (status === 'error' ? 'Error' : 'Running...');
+                    iconEl.className = 'step-icon w-8 h-8 rounded-lg bg-brand-gold text-dark-950 flex items-center justify-center font-bold text-xs animate-pulse shadow-md';
+                    iconEl.innerHTML = i;
+                    statusEl.className = 'step-status px-2.5 py-1 rounded-md bg-brand-gold/20 text-brand-gold border border-brand-gold/40 font-bold text-[11px]';
+                    statusEl.innerText = status === 'completed' ? 'Done' : (status === 'error' ? 'Failed' : 'In Progress...');
                 } else {
-                    numEl.className = 'step-num w-6 h-6 rounded-full bg-dark-700 text-gray-400 flex items-center justify-center text-[10px] font-bold';
-                    numEl.innerText = i;
-                    statusEl.className = 'step-status text-gray-500';
+                    iconEl.className = 'step-icon w-8 h-8 rounded-lg bg-dark-800 border border-dark-700 flex items-center justify-center font-bold text-gray-500 text-xs';
+                    iconEl.innerHTML = i;
+                    statusEl.className = 'step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]';
                     statusEl.innerText = 'Waiting';
                 }
             }
         }
 
+        // Fetch Status
         async function fetchStatus() {
             try {
                 const res = await fetch('/api/status');
+                if (!res.ok) return;
                 const data = await res.json();
 
                 const btn = document.getElementById('run-btn');
+                const cancelBtn = document.getElementById('cancel-btn');
                 const details = document.getElementById('pipeline-details');
                 const elapsed = document.getElementById('elapsed-counter');
 
@@ -366,84 +813,261 @@
 
                 if (data.is_running) {
                     btn.disabled = true;
-                    btn.classList.add('opacity-75');
+                    cancelBtn.classList.remove('hidden');
                     document.getElementById('btn-icon').innerText = '⚙️';
                     document.getElementById('btn-text').innerText = `Step ${data.current_step}: ${data.step_name}...`;
                     updateStepUI(data.current_step, data.status);
                 } else {
                     btn.disabled = false;
-                    btn.classList.remove('opacity-75');
+                    cancelBtn.classList.add('hidden');
                     document.getElementById('btn-icon').innerText = '⚡';
                     document.getElementById('btn-text').innerText = 'Start AutoClipper Job';
 
                     if (data.status === 'completed') {
-                        updateStepUI(7, 'completed'); // all completed
+                        updateStepUI(7, 'completed');
+                    } else if (data.status === 'cancelled') {
+                        details.innerText = 'Job was cancelled by user.';
                     }
                 }
             } catch (e) {
-                console.error(e);
+                console.error("fetchStatus error:", e);
             }
         }
 
+        // Fetch Logs
         async function fetchLogs() {
             try {
-                const res = await fetch('/api/logs?limit=50');
+                const res = await fetch('/api/logs?limit=120');
+                if (!res.ok) return;
                 const data = await res.json();
                 const terminal = document.getElementById('terminal-logs');
-                terminal.innerHTML = data.logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
-                terminal.scrollTop = terminal.scrollHeight;
+                const autoScroll = document.getElementById('autoscroll-toggle').checked;
+
+                lastLogLines = data.logs || [];
+                terminal.innerHTML = lastLogLines.map(line => {
+                    let colorClass = 'text-gray-300';
+                    if (line.includes('[ERROR]')) colorClass = 'text-brand-rose font-semibold';
+                    else if (line.includes('[WARNING]')) colorClass = 'text-brand-gold';
+                    else if (line.includes('completed') || line.includes('successfully')) colorClass = 'text-brand-emerald';
+                    else if (line.includes('Starting') || line.includes('Step')) colorClass = 'text-brand-cyan';
+                    return `<div class="${colorClass} leading-relaxed">${escapeHtml(line)}</div>`;
+                }).join('');
+
+                if (autoScroll) {
+                    terminal.scrollTop = terminal.scrollHeight;
+                }
             } catch (e) {
-                console.error(e);
+                console.error("fetchLogs error:", e);
             }
         }
 
-        async function fetchVideos() {
+        function copyLogs() {
+            if (!lastLogLines.length) {
+                showToast('No Logs', 'Log buffer is currently empty.', 'warning');
+                return;
+            }
+            navigator.clipboard.writeText(lastLogLines.join('\n')).then(() => {
+                showToast('Logs Copied', 'All log entries copied to clipboard.', 'success');
+            }).catch(e => {
+                showToast('Clipboard Error', String(e), 'error');
+            });
+        }
+
+        function confirmClearLogs() {
+            showModal(
+                'Clear Console Logs?',
+                'This will erase the current pipeline log file. Existing generated videos will not be touched.',
+                async () => {
+                    try {
+                        const res = await fetch('/api/logs', {method: 'DELETE'});
+                        if (res.ok) {
+                            showToast('Logs Cleared', 'Pipeline log reset.', 'success');
+                            fetchLogs();
+                        }
+                    } catch (e) {
+                        showToast('Error', String(e), 'error');
+                    }
+                },
+                'Clear Logs',
+                true
+            );
+        }
+
+        // Fetch Video Gallery
+        async function fetchVideos(notify = false) {
             try {
                 const res = await fetch('/api/videos');
+                if (!res.ok) return;
                 const data = await res.json();
-                const container = document.getElementById('video-gallery');
-                document.getElementById('video-count').innerText = data.videos.length;
+                allVideos = data.videos || [];
+                renderVideoGallery(allVideos);
 
-                if (data.videos.length === 0) {
-                    container.innerHTML = `<div class="col-span-2 text-center py-12 text-gray-500 text-xs font-mono">No clips rendered yet. Start your first job to generate 9:16 vertical shorts!</div>`;
-                    return;
+                if (notify) {
+                    showToast('Gallery Refreshed', `${allVideos.length} shorts found in output.`, 'info');
                 }
+            } catch (e) {
+                console.error("fetchVideos error:", e);
+            }
+        }
 
-                container.innerHTML = data.videos.map(v => `
-                    <div class="bg-dark-900 border border-dark-700 rounded-xl p-3 flex flex-col space-y-2">
-                        <div class="aspect-[9/16] bg-black rounded-lg overflow-hidden flex items-center justify-center">
-                            <video src="${v.url}" controls class="w-full h-full object-cover"></video>
+        function renderVideoGallery(videos) {
+            const container = document.getElementById('video-gallery');
+            const countBadge = document.getElementById('gallery-count-badge');
+            const totalBadge = document.getElementById('total-shorts-badge');
+
+            countBadge.innerText = videos.length;
+            totalBadge.innerText = videos.length;
+
+            if (videos.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full py-16 text-center space-y-3 bg-dark-900/50 rounded-2xl border border-dark-700/60 p-6">
+                        <div class="w-12 h-12 rounded-2xl bg-dark-800 text-brand-gold flex items-center justify-center text-2xl mx-auto border border-dark-700" aria-hidden="true">
+                            🎬
                         </div>
-                        <div class="text-xs">
-                            <p class="font-bold text-white truncate" title="${v.filename}">${v.filename}</p>
-                            <div class="flex items-center justify-between text-[11px] text-gray-400 mt-1 font-mono">
+                        <h3 class="text-sm font-bold text-white">No Vertical Shorts Rendered Yet</h3>
+                        <p class="text-xs text-gray-400 max-w-sm mx-auto">
+                            Select a preset above and click "Start AutoClipper Job" to generate your first 9:16 vertical short!
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = videos.map(v => `
+                <article class="bg-dark-900 border border-dark-700 rounded-xl overflow-hidden shadow-lg hover:border-brand-gold/40 transition duration-200 flex flex-col">
+                    <div class="aspect-[9/16] bg-black relative flex items-center justify-center">
+                        <video 
+                            src="${v.url}" 
+                            controls 
+                            preload="metadata"
+                            class="w-full h-full object-cover"
+                            aria-label="Video short: ${v.filename}"
+                        ></video>
+                    </div>
+                    <div class="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                        <div>
+                            <h4 class="font-bold text-white text-xs truncate" title="${v.filename}">${v.filename}</h4>
+                            <div class="flex items-center justify-between text-[11px] text-gray-400 font-mono mt-1">
                                 <span>${v.size_mb} MB</span>
-                                <span>${v.modified}</span>
+                                <span>${v.modified.split(' ')[0]}</span>
                             </div>
                         </div>
-                        <a href="${v.url}" download="${v.filename}" class="w-full py-1.5 text-center text-xs font-semibold bg-dark-700 hover:bg-dark-600 rounded-lg text-gray-200 transition">
-                            Download Short 📥
-                        </a>
+                        <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-dark-800 text-[11px]">
+                            <a href="${v.url}" download="${v.filename}" class="py-1.5 text-center font-semibold bg-dark-800 hover:bg-dark-700 text-gray-200 rounded-lg transition" title="Download MP4">
+                                Save 📥
+                            </a>
+                            <button type="button" onclick="copyVideoLink('${v.url}')" class="py-1.5 text-center font-semibold bg-dark-800 hover:bg-dark-700 text-gray-200 rounded-lg transition" title="Copy Video URL">
+                                Copy 🔗
+                            </button>
+                            <button type="button" onclick="confirmDeleteVideo('${v.filename}')" class="py-1.5 text-center font-semibold bg-dark-800 hover:bg-brand-rose/20 text-brand-rose rounded-lg transition" title="Delete Video">
+                                Del 🗑️
+                            </button>
+                        </div>
                     </div>
-                `).join('');
+                </article>
+            `).join('');
+        }
+
+        function filterVideos(term) {
+            const clean = term.toLowerCase().trim();
+            if (!clean) {
+                renderVideoGallery(allVideos);
+                return;
+            }
+            const filtered = allVideos.filter(v => v.filename.toLowerCase().includes(clean));
+            renderVideoGallery(filtered);
+        }
+
+        function copyVideoLink(url) {
+            const fullUrl = window.location.origin + url;
+            navigator.clipboard.writeText(fullUrl).then(() => {
+                showToast('URL Copied', 'Video streaming URL copied to clipboard.', 'success');
+            }).catch(e => {
+                showToast('Error', String(e), 'error');
+            });
+        }
+
+        function confirmDeleteVideo(filename) {
+            showModal(
+                `Delete "${filename}"?`,
+                'This will permanently delete this vertical short from local storage to free SSD space. This action cannot be undone.',
+                async () => {
+                    try {
+                        const res = await fetch(`/api/video/${encodeURIComponent(filename)}`, {method: 'DELETE'});
+                        if (res.ok) {
+                            showToast('Video Deleted', filename, 'success');
+                            fetchVideos();
+                            fetchSystemMetrics();
+                        } else {
+                            const err = await res.json();
+                            showToast('Delete Failed', err.detail || 'Could not delete file.', 'error');
+                        }
+                    } catch (e) {
+                        showToast('Error', String(e), 'error');
+                    }
+                },
+                'Delete Video',
+                true
+            );
+        }
+
+        // Fetch System Metrics & Settings
+        async function fetchSystemMetrics() {
+            try {
+                const res = await fetch('/api/system');
+                if (!res.ok) return;
+                const sys = await res.json();
+
+                document.getElementById('disk-free-val').innerText = `${sys.disk_free_gb} GB`;
+                document.getElementById('temp-size-val').innerText = `Temp Cache: ${sys.temp_size_mb} MB`;
+                document.getElementById('mobile-disk-free').innerText = `${sys.disk_free_gb} GB Free`;
             } catch (e) {
-                console.error(e);
+                console.error("fetchSystemMetrics error:", e);
+            }
+        }
+
+        async function fetchSettings() {
+            try {
+                const res = await fetch('/api/settings');
+                if (!res.ok) return;
+                const settings = await res.json();
+                const badge = document.getElementById('gemini-badge');
+
+                if (settings.has_gemini_key) {
+                    badge.innerHTML = `
+                        <span class="w-2 h-2 rounded-full bg-brand-emerald" aria-hidden="true"></span>
+                        <span class="text-white font-semibold">Gemini API: Ready</span>
+                    `;
+                } else {
+                    badge.innerHTML = `
+                        <span class="w-2 h-2 rounded-full bg-brand-rose animate-pulse" aria-hidden="true"></span>
+                        <span class="text-brand-rose font-bold">Gemini Key Missing in .env</span>
+                    `;
+                }
+            } catch (e) {
+                console.error("fetchSettings error:", e);
             }
         }
 
         function escapeHtml(text) {
-            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
-        function startStatusPolling() {
-            if (isPolling) return;
-            isPolling = true;
+        // Start Periodic Polling
+        function init() {
+            validateInputType(document.getElementById('target-query').value);
+            fetchSettings();
+            fetchSystemMetrics();
+            fetchVideos();
+            fetchLogs();
+            fetchStatus();
+
             setInterval(fetchStatus, 2000);
-            setInterval(fetchLogs, 3000);
-            setInterval(fetchVideos, 10000);
+            setInterval(fetchLogs, 2500);
+            setInterval(fetchSystemMetrics, 15000);
         }
 
-        window.onload = initDashboard;
+        window.onload = init;
     </script>
 </body>
 </html>
