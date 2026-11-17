@@ -1,0 +1,22 @@
+# PyTorch with CUDA 12.4
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch>=2.6.0
+torchaudio>=2.6.0
+
+# Transcription & Audio
+faster-whisper>=1.1.0
+ctranslate2>=4.5.0
+ffmpeg-python>=0.2.0
+
+# LLM & AI
+google-genai>=1.0.0
+
+# Video Download & Handling
+yt-dlp>=2025.1.0
+
+# Web Automation
+playwright>=1.49.0
+
+# Utilities
+python-dotenv>=1.0.1
+pydantic>=2.10.0
