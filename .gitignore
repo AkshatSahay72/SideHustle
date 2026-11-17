@@ -1,0 +1,41 @@
+# Virtual Environment
+.venv/
+env/
+venv/
+ENV/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Pipeline Temporary & Output Storage
+temp/
+output/
+downloads/
+*.ass
+*.srt
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.mp3
+
+# Chrome Profiles & OPSEC data
+chrome_profile/
+*.session
+*.cookies
+cookies.json
+playwright-profile/
+
+# Secrets & Environment
+.env
+.env.local
+secrets.json
+
+# IDE & Logs
+.vscode/
+.idea/
+*.log
+logs/
