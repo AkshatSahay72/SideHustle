@@ -17,17 +17,79 @@ class VideoDownloader:
         self.temp_dir = Path(temp_dir) if temp_dir else TEMP_DIR
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
-    def search_and_download(self, query_or_url: str, max_duration_sec: int = 600) -> Dict[str, Any]:
+    def discover_streams(self, query_or_urls: str, max_streams: int = 5) -> List[Dict[str, Any]]:
         """
-        Download a video or search top result, downloading up to max_duration_sec
-        to prevent VRAM overflow.
+        Discovers candidate streams from a search query, comma-separated URLs, or playlist.
+        Uses flat extraction so metadata is gathered rapidly without downloading full videos.
         """
-        is_url = query_or_url.startswith("http://") or query_or_url.startswith("https://")
-        search_target = query_or_url if is_url else f"ytsearch1:{query_or_url}"
+        raw_items = [u.strip() for u in query_or_urls.split(",") if u.strip()]
+        candidates = []
 
+        # Case 1: Direct URLs provided
+        if all(u.startswith("http://") or u.startswith("https://") or len(u) == 11 for u in raw_items):
+            for item in raw_items[:max_streams]:
+                url = item if item.startswith("http") else f"https://www.youtube.com/watch?v={item}"
+                candidates.append({
+                    "id": item.split("v=")[-1] if "v=" in item else item,
+                    "title": f"Target Video: {item}",
+                    "url": url,
+                    "uploader": "Direct Target",
+                    "duration": 0
+                })
+            return candidates
+
+        # Case 2: YouTube Search Query
+        search_query = query_or_urls.strip()
+        search_target = f"ytsearch{max_streams}:{search_query}"
+        logger.info(f"Discovering up to {max_streams} candidate streams for query: '{search_query}'")
+
+        ydl_opts = {
+            'quiet': True,
+            'extract_flat': True,
+            'skip_download': True,
+            'no_warnings': True,
+        }
+
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(search_target, download=False)
+                entries = info.get('entries', []) if info else []
+
+                for entry in entries:
+                    if not entry:
+                        continue
+                    v_id = entry.get('id')
+                    if not v_id:
+                        continue
+                    candidates.append({
+                        "id": v_id,
+                        "title": entry.get('title', 'Unknown Stream Title'),
+                        "url": entry.get('url') or f"https://www.youtube.com/watch?v={v_id}",
+                        "duration": entry.get('duration', 0),
+                        "uploader": entry.get('uploader') or entry.get('channel', 'Unknown Creator'),
+                    })
+
+                logger.info(f"Discovered {len(candidates)} candidate streams.")
+                return candidates[:max_streams]
+        except Exception as e:
+            logger.error(f"Error discovering candidate streams: {e}")
+            # Fallback to single target
+            return [{
+                "id": "single",
+                "title": search_query,
+                "url": search_query,
+                "duration": 0,
+                "uploader": "Unknown"
+            }]
+
+    def download_stream_segment(self, stream_url_or_id: str, max_duration_sec: int = 600) -> Dict[str, Any]:
+        """
+        Downloads a 10-minute segment of a specific candidate stream into temp/.
+        """
+        target = stream_url_or_id if stream_url_or_id.startswith("http") else f"https://www.youtube.com/watch?v={stream_url_or_id}"
         output_template = str(self.temp_dir / "raw_%(id)s.%(ext)s")
 
-        logger.info(f"Initiating ingestion for target: {query_or_url}")
+        logger.info(f"Downloading stream segment for: {target} (max {max_duration_sec}s)...")
 
         ydl_opts = {
             'format': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best',
@@ -35,13 +97,12 @@ class VideoDownloader:
             'quiet': False,
             'no_warnings': False,
             'merge_output_format': 'mp4',
-            # Limit download duration using post-processor or download sections if possible
             'download_ranges': yt_dlp.utils.download_range_func(None, [(0, max_duration_sec)]),
             'force_keyframes_at_cuts': True,
         }
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(search_target, download=True)
+            info = ydl.extract_info(target, download=True)
             if 'entries' in info and info['entries']:
                 video_info = info['entries'][0]
             else:
@@ -49,18 +110,16 @@ class VideoDownloader:
 
             video_id = video_info.get('id', 'unknown')
             title = video_info.get('title', 'Unknown Title')
-            
-            # Find the downloaded file
+
             expected_file = self.temp_dir / f"raw_{video_id}.mp4"
             if not expected_file.exists():
-                # Check if file has another extension
                 matched_files = list(self.temp_dir.glob(f"raw_{video_id}.*"))
                 if matched_files:
                     expected_file = matched_files[0]
                 else:
                     raise FileNotFoundError(f"Downloaded video file not found for ID: {video_id}")
 
-            logger.info(f"Successfully downloaded stream chunk: '{title}' ({expected_file})")
+            logger.info(f"Successfully downloaded stream chunk: '{title}' ({expected_file.name})")
 
             return {
                 "id": video_id,
@@ -69,3 +128,15 @@ class VideoDownloader:
                 "duration": video_info.get("duration", 0),
                 "uploader": video_info.get("uploader", "Unknown"),
             }
+
+    def search_and_download(self, query_or_url: str, max_duration_sec: int = 600) -> Dict[str, Any]:
+        """
+        Download a video or search top result, downloading up to max_duration_sec
+        to prevent VRAM overflow.
+        """
+        candidates = self.discover_streams(query_or_url, max_streams=1)
+        if not candidates:
+            raise RuntimeError(f"No candidate streams found for query: {query_or_url}")
+        
+        target = candidates[0]["url"]
+        return self.download_stream_segment(target, max_duration_sec=max_duration_sec)

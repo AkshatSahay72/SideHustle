@@ -60,6 +60,8 @@ pipeline_state = {
 class RunRequest(BaseModel):
     query_or_url: str
     chunk_seconds: int = 600
+    max_streams: int = 3
+    target_clips: int = 1
     auto_upload: bool = False
     active_color: str = "&H00FFFF&"  # Yellow in BGR
 
@@ -85,6 +87,8 @@ def run_pipeline_thread(req: RunRequest):
         agent = AutoClipperAgent(
             query_or_url=req.query_or_url,
             chunk_seconds=req.chunk_seconds,
+            max_candidate_streams=req.max_streams,
+            target_clips=req.target_clips,
             upload_after_render=req.auto_upload
         )
         if hasattr(agent, 'sub_gen'):

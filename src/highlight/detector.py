@@ -1,8 +1,9 @@
-"""Module: Highlight Detection via Gemini API
+"""Module: Attention-Seeking Highlight Detection via Gemini API
 
-Analyzes chunk transcript JSON to find a continuous 30-59s viral segment.
-Strictly adheres to PRD Section 5 schema and prompts.
-Uses resilient model fallback (gemini-3.8-flash -> gemini-3.5-flash-lite -> gemini-3.1-flash-lite).
+Deeply analyzes speech transcripts with timestamps to identify the single
+most attention-seeking, viral 30-59 second continuous moment.
+Scores candidate windows on Hook Strength, Emotional/Auditory Energy,
+and Climax Payoff. Uses resilient model fallback across Gemini flash models.
 """
 
 import json
@@ -14,21 +15,45 @@ from google.genai import types
 from src.utils.config import GEMINI_API_KEY
 from src.utils.logger import logger
 
-HIGHLIGHT_PROMPT_TEMPLATE = """You are an expert video editor. Analyze the following transcript chunk to find the most viral, continuous 30-59 second clip. Look for loud reactions or funny fails.
-You MUST output ONLY valid JSON using this exact schema. Do not include markdown or conversational text.
+ATTENTION_SEEKING_PROMPT = """You are an elite short-form video director specializing in viral YouTube Shorts and Instagram Reels (MrBeast / Hormozi retention psychology).
 
-Schema:
+Your objective is to deeply analyze the following transcript with timestamps and identify the single most ATTENTION-SEEKING, HIGH-RETENTION 30-59 second continuous segment.
+
+### ATTENTION-SEEKING EVALUATION CRITERIA:
+1. THE 3-SECOND HOOK (0s-4s of the clip):
+   - The opening MUST trigger immediate curiosity, shock, disbelief, laughter, or an open question.
+   - Example hooks: "Wait what did he just do?!", "Bro you're not gonna survive this...", explosive laugh/scream, unbelievable confession, sudden disaster.
+   - STRICTLY AVOID: Slow introductory chatter, streamer saying "uh guys welcome back", thanking subs, dead silence, adjusting mic.
+2. AUDITORY & EMOTIONAL MOMENTUM:
+   - Identify energy peaks: sudden screaming, hilarious banter, panic, betrayal, plot twist, or loud fail.
+   - Pacing must feel continuous and fast without boring filler.
+3. CLEAR NARRATIVE & PUNCHLINE PAYOFF:
+   - The clip must tell a complete micro-story in 30-59 seconds:
+     [Hook / Incident] -> [Escalation / Tension] -> [Punchline / Shocking Payoff].
+4. VIRAL RETENTION METRICS:
+   - hook_score (1-10): How magnetic are the first 3 seconds?
+   - energy_score (1-10): Emotional intensity / engagement level.
+   - virality_score (1-100): Overall probability of high watch time and shares.
+
+You MUST output ONLY a valid JSON object matching this exact schema:
 {{
-  "status": "success", 
+  "status": "success",
   "clip_start": float,
   "clip_end": float,
-  "title": "string",
-  "description": "string"
+  "hook_score": int,
+  "energy_score": int,
+  "virality_score": int,
+  "hook_caption": "Short 3-6 word attention hook to display on screen",
+  "reason": "Brief 1-sentence reason why this window retains viewer attention",
+  "title": "Viral Click-Worthy Title (under 55 chars, curiosity-driven)",
+  "description": "Shorts description with 4-5 relevant tags (#GTA6 #Shorts #Gaming)"
 }}
 
-If no engaging clip exists, output: {{"status": "failed_needs_new_chunk"}}.
+If the entire transcript is boring, flat, or lacks any engaging/funny moment scoring at least 60 virality, return:
+{{"status": "failed_needs_new_chunk", "reason": "No high-retention attention hook found in this segment"}}
 
-Transcript Data: {transcript_chunk_json}"""
+Transcript Data:
+{transcript_chunk_json}"""
 
 MODEL_CANDIDATES = [
     "gemini-3.8-flash",
@@ -57,9 +82,9 @@ class HighlightDetector:
         ]
         
         transcript_chunk_json = json.dumps(compact_segments, ensure_ascii=False)
-        prompt = HIGHLIGHT_PROMPT_TEMPLATE.format(transcript_chunk_json=transcript_chunk_json)
+        prompt = ATTENTION_SEEKING_PROMPT.format(transcript_chunk_json=transcript_chunk_json)
 
-        logger.info("Querying Gemini for viral highlight detection...")
+        logger.info("Querying Gemini for attention-seeking viral highlight detection...")
         response = None
         last_error = None
 
@@ -95,7 +120,8 @@ class HighlightDetector:
         parsed = json.loads(clean_text)
 
         if parsed.get("status") != "success":
-            logger.info(f"Chunk discarded by detector: status is '{parsed.get('status')}'")
+            reason = parsed.get("reason", "No viral/engaging moments found in transcript.")
+            logger.info(f"Chunk discarded by detector: status is '{parsed.get('status')}'. Reason: {reason}")
             return None
 
         clip_start = float(parsed["clip_start"])
@@ -116,6 +142,11 @@ class HighlightDetector:
             title = title[:57] + "..."
 
         description = parsed.get("description", "#GTA6 #Gaming #Shorts")
+        hook_score = int(parsed.get("hook_score", 8))
+        energy_score = int(parsed.get("energy_score", 8))
+        virality_score = int(parsed.get("virality_score", 85))
+        hook_caption = parsed.get("hook_caption", title)
+        reason = parsed.get("reason", "High-retention attention hook identified.")
 
         highlight_result = {
             "status": "success",
@@ -124,7 +155,16 @@ class HighlightDetector:
             "duration": round(duration, 2),
             "title": title,
             "description": description,
+            "hook_score": hook_score,
+            "energy_score": energy_score,
+            "virality_score": virality_score,
+            "hook_caption": hook_caption,
+            "reason": reason,
         }
 
-        logger.info(f"Highlight detected: {title} [{clip_start}s -> {clip_end}s] ({duration:.1f}s)")
+        logger.info(
+            f"Viral Highlight Detected: '{title}' [{clip_start}s -> {clip_end}s] ({duration:.1f}s) | "
+            f"Hook: {hook_score}/10, Energy: {energy_score}/10, Virality: {virality_score}/100 | "
+            f"Hook Caption: '{hook_caption}'"
+        )
         return highlight_result

@@ -292,7 +292,7 @@
                                 class="w-full bg-dark-900 border border-dark-600 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 font-mono focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition duration-150"
                                 aria-describedby="target-query-hint"
                             >
-                            <p id="target-query-hint" class="text-[11px] text-gray-500 mt-1">Accepts any YouTube stream/video URL or dynamic search query.</p>
+                            <p id="target-query-hint" class="text-[11px] text-gray-500 mt-1">Accepts any YouTube stream/video URL, comma-separated URLs, or keyword search across multiple candidate streams.</p>
                         </div>
 
                         <!-- Chunk & Subtitle Controls -->
@@ -313,6 +313,28 @@
                                     <option value="&H00FF00&">Neon Green</option>
                                     <option value="&HFFFF00&">Electric Cyan</option>
                                     <option value="&H0066FF&">Fiery Orange</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Multi-Stream & Target Batch Controls -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="max-streams" class="text-xs font-bold text-gray-300 block mb-1.5">Candidate Streams</label>
+                                <select id="max-streams" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2.5 text-sm text-white focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition">
+                                    <option value="1">1 Stream (Single Search)</option>
+                                    <option value="3" selected>Top 3 Streams (Auto-Fallback)</option>
+                                    <option value="5">Top 5 Streams (Deep Harvest)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="target-clips" class="text-xs font-bold text-gray-300 block mb-1.5">Target Clips to Generate</label>
+                                <select id="target-clips" class="w-full bg-dark-900 border border-dark-600 rounded-xl px-3 py-2.5 text-sm text-white focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition">
+                                    <option value="1" selected>1 Viral Short</option>
+                                    <option value="2">2 Shorts (Staggered)</option>
+                                    <option value="3">3 Shorts</option>
+                                    <option value="5">5 Shorts (Full Daily Batch)</option>
                                 </select>
                             </div>
                         </div>
@@ -381,8 +403,8 @@
                                     1
                                 </div>
                                 <div>
-                                    <div class="font-bold text-white font-sans text-xs">Step 1: Bulk Ingest (yt-dlp)</div>
-                                    <div class="text-[11px] text-gray-400 font-mono">1080p stream capture in 10-minute segment</div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 1: Multi-Stream Discovery & Ingest</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">Discovers candidate streams & extracts 10m chunks</div>
                                 </div>
                             </div>
                             <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
@@ -409,8 +431,8 @@
                                     3
                                 </div>
                                 <div>
-                                    <div class="font-bold text-white font-sans text-xs">Step 3: Gemini Highlight Detection</div>
-                                    <div class="text-[11px] text-gray-400 font-mono">Continuous 30-59s viral hook & SEO tags</div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 3: Attention-Seeking Transcript Analysis</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">3s Hook, Emotional Peak & Retention Scoring</div>
                                 </div>
                             </div>
                             <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
@@ -423,8 +445,8 @@
                                     4
                                 </div>
                                 <div>
-                                    <div class="font-bold text-white font-sans text-xs">Step 4: Animated Subtitles (.ass)</div>
-                                    <div class="text-[11px] text-gray-400 font-mono">Hormozi style with active word highlight</div>
+                                    <div class="font-bold text-white font-sans text-xs">Step 4: Animated Subtitles & Visual Hook</div>
+                                    <div class="text-[11px] text-gray-400 font-mono">Hormozi active word & 3.5s hook banner</div>
                                 </div>
                             </div>
                             <span class="step-status px-2.5 py-1 rounded-md bg-dark-800 text-gray-500 font-semibold text-[11px]">Waiting</span>
@@ -711,6 +733,8 @@
             const query = document.getElementById('target-query').value.trim();
             const chunkSeconds = parseInt(document.getElementById('chunk-duration').value, 10);
             const activeColor = document.getElementById('subtitle-color').value;
+            const maxStreams = parseInt(document.getElementById('max-streams').value, 10);
+            const targetClips = parseInt(document.getElementById('target-clips').value, 10);
             const autoUpload = document.getElementById('auto-upload').checked;
 
             if (!query) {
@@ -723,7 +747,7 @@
             const cancelBtn = document.getElementById('cancel-btn');
             btn.disabled = true;
             document.getElementById('btn-icon').innerText = '⏳';
-            document.getElementById('btn-text').innerText = 'Starting Pipeline...';
+            document.getElementById('btn-text').innerText = 'Starting Multi-Stream Pipeline...';
 
             try {
                 const res = await fetch('/api/run', {
@@ -732,6 +756,8 @@
                     body: JSON.stringify({
                         query_or_url: query,
                         chunk_seconds: chunkSeconds,
+                        max_streams: maxStreams,
+                        target_clips: targetClips,
                         active_color: activeColor,
                         auto_upload: autoUpload
                     })

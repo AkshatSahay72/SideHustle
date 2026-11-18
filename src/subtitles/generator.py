@@ -46,9 +46,11 @@ class SubtitleGenerator:
         output_ass_path: str,
         video_width: int = 1080,
         video_height: int = 1920,
+        hook_caption: Optional[str] = None,
     ) -> str:
         """
         Generates Hormozi-style .ass file for words within [clip_start, clip_end].
+        Optionally includes an attention-seeking Hook Banner for the first 3.5 seconds.
         Timestamps in ASS will be relative to 00:00:00 (the start of the cut clip).
         """
         out_p = Path(output_ass_path)
@@ -79,10 +81,18 @@ class SubtitleGenerator:
             "[V4+ Styles]",
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
             f"Style: Hormozi,{self.font_name},{self.font_size},{self.inactive_color},&H000000FF,{self.outline_color},&H80000000,-1,0,0,0,100,100,1,0,1,{self.outline_width},2,2,40,40,780,1",
+            f"Style: HookHeader,{self.font_name},50,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,4,2,8,40,40,240,1",
             "",
             "[Events]",
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         ]
+
+        # Add attention-seeking hook header banner for the critical first 3.5 seconds
+        if hook_caption and hook_caption.strip():
+            clean_hook = hook_caption.strip().upper()
+            ass_lines.append(
+                f"Dialogue: 1,0:00:00.00,0:00:03.50,HookHeader,,0,0,0,,{{\\c{self.active_color}\\b1}}🔥 {clean_hook} 🔥"
+            )
 
         if not clip_words:
             logger.warning("No words found in clip interval for subtitle generation.")
