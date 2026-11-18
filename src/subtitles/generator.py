@@ -5,8 +5,12 @@ and generates an Advanced SubStation Alpha (.ass) file with dynamic
 active-word highlighting.
 """
 
+import os
+import re
+import json
 from pathlib import Path
 from typing import List, Dict, Any, Optional
+from src.utils.config import GEMINI_API_KEY
 from src.utils.logger import logger
 
 def format_ass_time(seconds: float) -> str:
@@ -29,6 +33,7 @@ class SubtitleGenerator:
         outline_color: str = "&H000000&",  # Black
         outline_width: int = 4,
         words_per_group: int = 4,
+        api_key: Optional[str] = None,
     ):
         self.font_name = font_name
         self.font_size = font_size
@@ -37,6 +42,47 @@ class SubtitleGenerator:
         self.outline_color = outline_color
         self.outline_width = outline_width
         self.words_per_group = words_per_group
+        self.api_key = api_key or GEMINI_API_KEY
+
+    def transliterate_to_hinglish(self, words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Detects if words contain Devanagari/Hindi characters and transliterates
+        them into modern trendy Roman Hinglish using Gemini.
+        Preserves exact timestamps and word alignment.
+        """
+        has_devanagari = any(re.search(r'[\u0900-\u097F]', w.get("word", "")) for w in words)
+        if not has_devanagari or not self.api_key:
+            return words
+
+        try:
+            logger.info("Devanagari detected in transcript. Transliterating subtitles into trendy Roman Hinglish...")
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=self.api_key)
+            prompt = (
+                "Transliterate any Hindi/Devanagari words into modern trendy Roman Hinglish "
+                "(English alphabet, e.g. 'bhai', 'kya', 'yaar', 'gaadi', 'dekhna'). "
+                "Preserve the exact word count, order, and start/end timestamps. "
+                "Output ONLY a JSON array with schema: [{\"word\": \"string\", \"start\": float, \"end\": float}]\n\n"
+                f"Data: {json.dumps(words, ensure_ascii=False)}"
+            )
+
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json")
+            )
+
+            if response and response.text:
+                parsed = json.loads(response.text.strip())
+                if isinstance(parsed, list) and len(parsed) == len(words):
+                    logger.info("Successfully converted subtitles into Roman Hinglish.")
+                    return parsed
+        except Exception as e:
+            logger.warning(f"Hinglish transliteration failed ({e}). Proceeding with original text.")
+
+        return words
 
     def generate_ass(
         self,
@@ -69,6 +115,12 @@ class SubtitleGenerator:
                     "start": rel_start,
                     "end": rel_end,
                 })
+
+        # Transliterate any Devanagari Hindi words into trendy Roman Hinglish
+        clip_words = self.transliterate_to_hinglish(clip_words)
+        # Ensure all words are capitalized for Hormozi styling
+        for cw in clip_words:
+            cw["word"] = cw["word"].upper().strip()
 
         # ASS Header with Styles
         ass_lines = [

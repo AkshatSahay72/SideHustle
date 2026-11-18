@@ -34,6 +34,8 @@ Your objective is to deeply analyze the following transcript with timestamps and
    - hook_score (1-10): How magnetic are the first 3 seconds?
    - energy_score (1-10): Emotional intensity / engagement level.
    - virality_score (1-100): Overall probability of high watch time and shares.
+5. HINGLISH & LANGUAGE CONVENTIONS:
+   - If the transcript is in Hindi or mixed Indian languages: output the title, hook_caption, and description STRICTLY in trendy Roman Hinglish (English letters like 'Bhai ye kya kar diya', 'Gaadi thuk gayi yaar'). Never use Devanagari script for titles or captions.
 
 You MUST output ONLY a valid JSON object matching this exact schema:
 {{

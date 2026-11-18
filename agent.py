@@ -37,7 +37,7 @@ class AutoClipperAgent:
         chunk_seconds: int = CHUNK_DURATION_SECONDS,
         max_candidate_streams: int = 3,
         target_clips: int = 1,
-        upload_after_render: bool = True
+        upload_after_render: bool = False
     ):
         self.query_or_url = query_or_url or TARGET_SEARCH_QUERY
         self.chunk_seconds = chunk_seconds
