@@ -130,21 +130,43 @@ class AutoClipperAgent:
             update_progress(5, "Video Formatting", "completed", f"Rendered output: {output_filename}")
 
             # -------------------------------------------------------------
-            # STEP 6: Headless Multi-Platform Upload
+            # STEP 6: Multi-Platform Upload & Scheduling
             # -------------------------------------------------------------
             upload_results = {}
             if self.upload_after_render:
-                update_progress(6, "Multi-Platform Upload", "in_progress", "Scheduling uploads via isolated Chrome...")
-                schedule_time = self.uploader.calculate_staggered_schedule_time()
+                update_progress(6, "Multi-Platform Upload", "in_progress", "Uploading & scheduling short...")
 
-                yt_success = self.uploader.upload_to_youtube(
-                    video_path=rendered_clip_path,
-                    title=title,
-                    description=description,
-                    schedule_time=schedule_time
-                )
+                yt_success = False
+                # 1. Try Official YouTube Data API v3 first if credentials exist
+                from src.upload.youtube_api import YouTubeAPIScheduler, CLIENT_SECRETS_FILE, TOKEN_FILE
+                if TOKEN_FILE.exists() or CLIENT_SECRETS_FILE.exists():
+                    try:
+                        logger.info("Using official YouTube Data API v3 for upload & scheduling...")
+                        api_scheduler = YouTubeAPIScheduler()
+                        api_res = api_scheduler.upload_and_schedule(
+                            video_path=rendered_clip_path,
+                            title=title,
+                            description=description
+                        )
+                        yt_success = api_res.get("status") == "success"
+                        if yt_success:
+                            logger.info(f"YouTube API upload success: {api_res.get('url')} (Scheduled for: {api_res.get('publish_at')})")
+                    except Exception as api_err:
+                        logger.warning(f"YouTube Data API upload failed ({api_err}). Falling back to Playwright...")
+
+                # 2. Fallback to Playwright if API was not used or failed
+                if not yt_success:
+                    logger.info("Executing Playwright headless browser upload for YouTube Shorts...")
+                    schedule_time = self.uploader.calculate_staggered_schedule_time()
+                    yt_success = self.uploader.upload_to_youtube(
+                        video_path=rendered_clip_path,
+                        title=title,
+                        description=description,
+                        schedule_time=schedule_time
+                    )
                 upload_results["youtube"] = yt_success
 
+                # 3. Instagram Reels upload via Playwright
                 insta_success = self.uploader.upload_to_instagram(
                     video_path=rendered_clip_path,
                     caption=f"{title}\n\n{description}"
