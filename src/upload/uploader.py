@@ -14,10 +14,16 @@ from typing import Dict, Any, Optional
 
 from src.utils.config import CHROME_PROFILE_DIR, MAX_UPLOADS_PER_DAY
 from src.utils.logger import logger
+from src.utils.profile_sync import sync_chrome_profile
 
 class PlatformUploader:
     def __init__(self, profile_dir: Optional[Path] = None):
         self.profile_dir = Path(profile_dir) if profile_dir else CHROME_PROFILE_DIR
+        # Auto-sync session tokens from Profile 2
+        try:
+            sync_chrome_profile()
+        except Exception as e:
+            logger.warning(f"Profile sync skipped: {e}")
 
     def human_delay(self, min_sec: float = 2.5, max_sec: float = 6.0):
         """Simulates human interaction delay to bypass bot detection."""
