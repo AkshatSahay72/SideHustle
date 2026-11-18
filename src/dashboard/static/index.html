@@ -137,6 +137,12 @@
                     <span class="text-gray-400">Gemini: Loading...</span>
                 </div>
 
+                <!-- YouTube API Status Badge -->
+                <div id="youtube-badge" class="hidden sm:flex items-center gap-2 bg-dark-850 px-3 py-1.5 rounded-lg border border-dark-700 text-xs font-mono" role="status">
+                    <span class="w-2 h-2 rounded-full bg-gray-500" aria-hidden="true"></span>
+                    <span class="text-gray-400">YouTube: Loading...</span>
+                </div>
+
                 <!-- Mobile Drawer Toggle Button -->
                 <button id="mobile-menu-btn" type="button" onclick="toggleMobileDrawer()" class="md:hidden p-2 rounded-lg bg-dark-850 border border-dark-700 text-gray-300 hover:text-white focus-visible:ring-2 focus-visible:ring-brand-gold" aria-label="Toggle system details drawer" aria-expanded="false" aria-controls="mobile-drawer">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
@@ -1041,8 +1047,24 @@
                 } else {
                     badge.innerHTML = `
                         <span class="w-2 h-2 rounded-full bg-brand-rose animate-pulse" aria-hidden="true"></span>
-                        <span class="text-brand-rose font-bold">Gemini Key Missing in .env</span>
+                        <span class="text-brand-rose font-bold">Gemini Key Missing</span>
                     `;
+                }
+
+                const ytBadge = document.getElementById('youtube-badge');
+                if (ytBadge) {
+                    if (settings.has_youtube_api) {
+                        ytBadge.innerHTML = `
+                            <span class="w-2 h-2 rounded-full bg-brand-emerald" aria-hidden="true"></span>
+                            <span class="text-white font-semibold">YouTube: ${escapeHtml(settings.channel_name || 'Connected')}</span>
+                            <span class="text-brand-gold text-[10px] font-bold">(${settings.today_uploads}/${settings.max_daily_uploads})</span>
+                        `;
+                    } else {
+                        ytBadge.innerHTML = `
+                            <span class="w-2 h-2 rounded-full bg-yellow-500" aria-hidden="true"></span>
+                            <span class="text-yellow-400 font-semibold">YouTube: Offline</span>
+                        `;
+                    }
                 }
             } catch (e) {
                 console.error("fetchSettings error:", e);
