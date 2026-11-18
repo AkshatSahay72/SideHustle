@@ -141,17 +141,62 @@ class PlatformUploader:
 
                 # Visibility / Schedule
                 if schedule_time:
-                    schedule_radio = page.locator("tp-yt-paper-radio-button[name='SCHEDULE']").first
+                    # Round minute to nearest 15-minute interval (00, 15, 30, 45) for YouTube Studio compatibility
+                    minute_slot = (schedule_time.minute // 15) * 15
+                    schedule_time = schedule_time.replace(minute=minute_slot, second=0)
+                    time_str = schedule_time.strftime("%I:%M %p").lstrip("0")
+                    date_str = schedule_time.strftime("%b %d, %Y")
+
+                    logger.info(f"Applying YouTube Studio automated schedule: {date_str} at {time_str}...")
+
+                    # Click Schedule tab / radio
+                    schedule_radio = page.locator("tp-yt-paper-radio-button[name='SCHEDULE'], #schedule-radio-button, [aria-label*='Schedule']").first
                     if schedule_radio.is_visible():
                         schedule_radio.click()
-                        self.human_delay(2.0, 3.0)
+                        self.human_delay(2.0, 3.5)
 
-                done_btn = page.locator("#done-button, button:has-text('Save'), button:has-text('Publish')").first
+                    # 1. Set Date
+                    try:
+                        date_trigger = page.locator("#datepicker-trigger, ytcp-datetime-picker #datepicker-trigger").first
+                        if date_trigger.is_visible():
+                            date_trigger.click()
+                            self.human_delay(1.0, 2.0)
+                            date_input = page.locator("ytcp-date-picker input, ytcp-datetime-picker input").first
+                            if date_input.is_visible():
+                                date_input.fill(date_str)
+                                page.keyboard.press("Enter")
+                                self.human_delay(1.0, 2.0)
+                    except Exception as date_err:
+                        logger.warning(f"Could not explicitly select date in picker ({date_err}); using default schedule date.")
+
+                    # 2. Set Time
+                    try:
+                        time_input = page.locator("#time-of-day-container input, ytcp-time-of-day-picker input, ytcp-datetime-picker #input-1 input").first
+                        if time_input.is_visible():
+                            time_input.click()
+                            self.human_delay(0.5, 1.0)
+                            page.keyboard.press("Control+A")
+                            time_input.fill(time_str)
+                            page.keyboard.press("Enter")
+                            self.human_delay(1.0, 2.0)
+                            logger.info(f"Successfully configured YouTube schedule time to: {time_str}")
+                    except Exception as time_err:
+                        logger.warning(f"Could not explicitly type schedule time ({time_err}); using default slot.")
+
+                # Finalize Schedule / Publish
+                done_btn = page.locator("#schedule-button, button:has-text('Schedule'), #done-button, button:has-text('Save'), button:has-text('Publish')").first
                 if done_btn.is_visible():
                     done_btn.click()
-                    self.human_delay(4.0, 6.0)
+                    logger.info("Clicked Schedule/Publish button. Waiting for confirmation dialog...")
+                    self.human_delay(5.0, 8.0)
 
-                logger.info(f"YouTube Shorts upload completed successfully for: {title}")
+                # Close modal if confirmation appears
+                close_dialog_btn = page.locator("ytcp-dialog #close-button, ytcp-button:has-text('Close')").first
+                if close_dialog_btn.is_visible():
+                    close_dialog_btn.click()
+                    self.human_delay(1.5, 2.5)
+
+                logger.info(f"YouTube Shorts upload & auto-schedule completed successfully for: '{title}'")
                 context.close()
                 return True
 
