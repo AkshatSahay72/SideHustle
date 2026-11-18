@@ -17,10 +17,16 @@ class VideoDownloader:
         self.temp_dir = Path(temp_dir) if temp_dir else TEMP_DIR
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
-    def discover_streams(self, query_or_urls: str, max_streams: int = 5) -> List[Dict[str, Any]]:
+    def discover_streams(
+        self,
+        query_or_urls: str,
+        max_streams: int = 5,
+        min_duration_sec: int = 1800
+    ) -> List[Dict[str, Any]]:
         """
         Discovers candidate streams from a search query, comma-separated URLs, or playlist.
-        Uses flat extraction so metadata is gathered rapidly without downloading full videos.
+        Filters for long streams (at least min_duration_sec, e.g. 30+ mins) to ensure
+        rich gameplay context and avoid short reaction clips.
         """
         raw_items = [u.strip() for u in query_or_urls.split(",") if u.strip()]
         candidates = []
@@ -40,8 +46,9 @@ class VideoDownloader:
 
         # Case 2: YouTube Search Query
         search_query = query_or_urls.strip()
-        search_target = f"ytsearch{max_streams}:{search_query}"
-        logger.info(f"Discovering up to {max_streams} candidate streams for query: '{search_query}'")
+        search_count = max(8, max_streams * 3)
+        search_target = f"ytsearch{search_count}:{search_query}"
+        logger.info(f"Discovering candidate 30+ min streams for query: '{search_query}' (min {min_duration_sec/60:.0f}m)")
 
         ydl_opts = {
             'quiet': True,
@@ -61,19 +68,38 @@ class VideoDownloader:
                     v_id = entry.get('id')
                     if not v_id:
                         continue
+                    dur = entry.get('duration') or 0
+                    # Filter for long-form streams (at least 30 minutes, or min_duration_sec)
+                    if dur > 0 and dur < min_duration_sec:
+                        continue
+
                     view_count = entry.get('view_count') or 0
                     candidates.append({
                         "id": v_id,
                         "title": entry.get('title', 'Unknown Stream Title'),
                         "url": entry.get('url') or f"https://www.youtube.com/watch?v={v_id}",
-                        "duration": entry.get('duration', 0),
+                        "duration": dur,
                         "uploader": entry.get('uploader') or entry.get('channel', 'Unknown Creator'),
                         "view_count": view_count
                     })
 
+                # If no streams met min_duration, relax constraint
+                if not candidates and entries:
+                    logger.info("No streams >=30m found, including top available streams...")
+                    for entry in entries[:max_streams]:
+                        if entry and entry.get('id'):
+                            candidates.append({
+                                "id": entry.get('id'),
+                                "title": entry.get('title', 'Unknown'),
+                                "url": f"https://www.youtube.com/watch?v={entry.get('id')}",
+                                "duration": entry.get('duration', 0),
+                                "uploader": entry.get('uploader', 'Unknown'),
+                                "view_count": entry.get('view_count', 0)
+                            })
+
                 # Prioritize highest viewed / high engagement streams
                 candidates.sort(key=lambda x: x.get('view_count', 0), reverse=True)
-                logger.info(f"Discovered {len(candidates)} candidate streams (sorted by engagement/views).")
+                logger.info(f"Discovered {len(candidates)} candidate long-form streams.")
                 return candidates[:max_streams]
         except Exception as e:
             logger.error(f"Error discovering candidate streams: {e}")
@@ -86,9 +112,14 @@ class VideoDownloader:
                 "uploader": "Unknown"
             }]
 
-    def download_stream_segment(self, stream_url_or_id: str, max_duration_sec: int = 600) -> Dict[str, Any]:
+    def download_stream_segment(
+        self,
+        stream_url_or_id: str,
+        max_duration_sec: int = 600,
+        custom_offset_ratio: Optional[float] = None
+    ) -> Dict[str, Any]:
         """
-        Downloads a 10-minute segment of a specific candidate stream into temp/.
+        Downloads a segment of a specific candidate stream into temp/.
         Intelligently samples from the middle/meat of the stream to bypass
         intro talk, mic checks, and streamer chit-chat.
         """
@@ -105,7 +136,10 @@ class VideoDownloader:
             logger.warning(f"Could not pre-fetch stream duration: {e}")
 
         # Intelligent Middle-Sampling: Skip streamer intro talks & chatting
-        if total_duration > 1800:
+        if custom_offset_ratio is not None and 0.0 < custom_offset_ratio < 0.95 and total_duration > 600:
+            start_sec = int(total_duration * custom_offset_ratio)
+            logger.info(f"Custom offset applied ({custom_offset_ratio*100:.0f}%): sampling from {start_sec/60:.1f}m to {(start_sec + max_duration_sec)/60:.1f}m...")
+        elif total_duration > 1800:
             # Long streams (>30 mins): sample around the 30% mark for pure gameplay
             start_sec = int(total_duration * 0.30)
             logger.info(f"Stream duration is {total_duration/60:.1f}m. Bypassing intro; sampling middle gameplay from {start_sec/60:.1f}m to {(start_sec + max_duration_sec)/60:.1f}m...")
@@ -125,8 +159,8 @@ class VideoDownloader:
             'quiet': False,
             'no_warnings': False,
             'merge_output_format': 'mp4',
-            'download_ranges': yt_dlp.utils.download_range_func(None, [(start_sec, end_sec)]),
-            'force_keyframes_at_cuts': True,
+            'external_downloader': 'ffmpeg',
+            'external_downloader_args': {'ffmpeg_i': ['-ss', str(start_sec), '-t', str(max_duration_sec)]},
         }
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
