@@ -152,6 +152,15 @@ class AutoClipperAgent:
                 upload_results["instagram"] = insta_success
 
                 update_progress(6, "Multi-Platform Upload", "completed", f"YouTube: {yt_success}, Instagram: {insta_success}")
+                
+                # Self-cleanup of uploaded .mp4 file to save SSD space
+                if any(upload_results.values()):
+                    try:
+                        if rendered_clip_path and os.path.exists(rendered_clip_path):
+                            os.remove(rendered_clip_path)
+                            logger.info(f"Self-cleanup: removed uploaded short {rendered_clip_path} to conserve SSD space.")
+                    except Exception as e:
+                        logger.warning(f"Could not remove uploaded short: {e}")
             else:
                 update_progress(6, "Multi-Platform Upload", "skipped", "Auto-upload disabled in settings.")
 
