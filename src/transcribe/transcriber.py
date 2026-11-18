@@ -5,9 +5,23 @@ word-level transcription.
 """
 
 import os
+import sys
 import subprocess
 from pathlib import Path
 from typing import Dict, Any, List, Optional
+
+# Ensure Windows finds CUDA DLLs (cublas, cudnn) bundled with PyTorch
+if sys.platform == "win32":
+    try:
+        import torch
+        torch_lib = Path(torch.__file__).parent / "lib"
+        if torch_lib.exists():
+            os.add_dll_directory(str(torch_lib.resolve()))
+            if str(torch_lib.resolve()) not in os.environ.get("PATH", ""):
+                os.environ["PATH"] = str(torch_lib.resolve()) + os.pathsep + os.environ.get("PATH", "")
+    except Exception:
+        pass
+
 from faster_whisper import WhisperModel
 
 from src.utils.config import (

@@ -266,10 +266,16 @@ def get_system_metrics():
 
 @app.get("/api/settings")
 def get_settings():
+    from src.upload.youtube_api import TOKEN_FILE, YouTubeAPIScheduler
+    scheduler = YouTubeAPIScheduler()
     return {
         "target_search_query": TARGET_SEARCH_QUERY,
         "chunk_duration_seconds": CHUNK_DURATION_SECONDS,
         "has_gemini_key": bool(GEMINI_API_KEY and len(GEMINI_API_KEY) > 10),
+        "has_youtube_api": TOKEN_FILE.exists(),
+        "channel_name": "Aki SideHustle" if TOKEN_FILE.exists() else None,
+        "today_uploads": scheduler.get_today_upload_count(),
+        "max_daily_uploads": 5,
     }
 
 # Custom 404 Exception Handler

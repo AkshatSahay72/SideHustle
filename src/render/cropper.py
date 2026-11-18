@@ -12,9 +12,28 @@ from src.utils.config import OUTPUT_DIR
 from src.utils.logger import logger
 
 class VideoRenderer:
+    _nvenc_supported: Optional[bool] = None
+
     def __init__(self, output_dir: Optional[Path] = None):
         self.output_dir = Path(output_dir) if output_dir else OUTPUT_DIR
         self.output_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def check_nvenc_support(cls) -> bool:
+        """Checks whether h264_nvenc is supported by current NVIDIA driver."""
+        if cls._nvenc_supported is not None:
+            return cls._nvenc_supported
+        try:
+            res = subprocess.run(
+                ["ffmpeg", "-f", "lavfi", "-i", "nullsrc=s=256x256:d=0.1", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            cls._nvenc_supported = (res.returncode == 0)
+        except Exception:
+            cls._nvenc_supported = False
+        return cls._nvenc_supported
 
     def escape_ffmpeg_path(self, path: Path) -> str:
         """Escapes Windows path for FFmpeg filter argument."""
@@ -41,8 +60,9 @@ class VideoRenderer:
         escaped_ass = self.escape_ffmpeg_path(ass_p)
         video_filter = f"crop=ih*9/16:ih,scale=1080:1920,ass='{escaped_ass}'"
 
-        # Determine video encoder
-        vcodec = "h264_nvenc" if use_gpu else "libx264"
+        # Determine video encoder cleanly
+        can_use_nvenc = use_gpu and self.check_nvenc_support()
+        vcodec = "h264_nvenc" if can_use_nvenc else "libx264"
 
         cmd = [
             "ffmpeg",
