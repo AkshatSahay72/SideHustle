@@ -17,42 +17,47 @@ from src.utils.logger import logger
 
 ATTENTION_SEEKING_PROMPT = """You are an elite short-form video director specializing in viral YouTube Shorts and Instagram Reels (MrBeast / Hormozi retention psychology).
 
-Your objective is to deeply analyze the following transcript with timestamps and identify the single most ENGAGING, HIGH-RETENTION 30-50 second continuous story segment with FULL CONTEXT.
+Your objective is to deeply analyze the following transcript with timestamps and identify the single most ENGAGING, HIGH-RETENTION 50-58 second continuous story segment with FULL BUILDUP AND CONTEXT.
 
 ### CRITICAL REQUIREMENTS FOR HIGH RETENTION:
-1. FULL CONTEXT & NARRATIVE SETUP (MANDATORY):
-   - DO NOT pick an isolated 5-second scream or out-of-context reaction.
-   - The clip MUST have context: The viewer must understand WHAT is happening, WHY it's dangerous/funny, and WHAT the streamer is trying to do.
-   - Micro-Story Arc (30 to 50 seconds):
-     * [0s - 8s: The Hook & Setup Context] - Streamer announces the mission/action or faces immediate danger.
-     * [9s - 30s: Escalation & Struggle] - The tension builds, close calls, banter, shouting, panic.
-     * [31s - 45s: The Climax & Punchline] - The hilarious fail, explosion, clutch win, or funny dialogue payoff.
+1. THE BUILDUP-TO-EXCITEMENT RULE (MANDATORY):
+   - When you identify a moment of peak excitement, blast, crash, scream, or punchline: DO NOT START THE CLIP DIRECTLY ON THE BLAST!
+   - You MUST include 20-25 seconds of BUILDUP LEADING UP to the excitement (e.g. planning the stunt, driving fast, trash-talking, approaching the danger).
+   - Micro-Story Arc (Strictly 50 to 58 seconds total):
+     * [0s - 10s: The Hook & Setup Context] - "Wait, look what happens when we jump this...", establishing the stakes.
+     * [11s - 35s: The Buildup & Escalation] - Rising tension, obstacles, speed building, screaming panic, close calls.
+     * [36s - 48s: The Peak Climax / Blast / Disaster] - The explosion, insane crash, sudden betrayal, loud reaction.
+     * [49s - 56s: The Hilarious Aftermath] - Streamer screaming, laughing in disbelief, punchline reaction.
 2. DURATION CONSTRAINT (STRICT):
-   - clip_end - clip_start MUST be between 32.0 and 48.0 seconds continuous.
-   - Never output a clip under 30 seconds.
-3. VIRAL RETENTION METRICS:
-   - hook_score (1-10): How magnetic are the first 3 seconds?
-   - energy_score (1-10): Emotional intensity / engagement level.
-   - virality_score (1-100): Overall probability of high watch time and shares.
+   - clip_end - clip_start MUST be between 50.0 and 58.0 seconds continuous.
+   - Never output a short 20-35 second clip. Viewers need the full 50-58s buildup and payoff to stay engaged!
+3. UNIQUE CATEGORIZATION:
+   - Assign the clip to one of these unique viral categories:
+     * POLICE_CHASE_CHAOS (Helicopter chase, 5-star wanted level, roadblocks)
+     * IMPOSSIBLE_STUNT_FAIL (Skyscraper jump, bridge stunts, air flips)
+     * NEXTGEN_GRAPHICS_PHYSICS (Water physics, hyper-realistic details, crazy physics bugs)
+     * MISSION_FAIL_CHAOS (Accidental explosion, betrayal, high stakes heist)
+     * FUNNY_BANTER_REACTION (Streamer raging, hysterical laughter, clutch escape)
 4. HINGLISH & LANGUAGE CONVENTIONS:
-   - If the transcript is in Hindi or mixed Indian languages: output the title, hook_caption, and description STRICTLY in trendy Roman Hinglish (English letters like 'Bhai ye kya kar diya', 'Gaadi thuk gayi yaar'). Never use Devanagari script for titles or captions.
+   - If the transcript is in Hindi or mixed Indian languages: output the title, hook_caption, and description STRICTLY in trendy Roman Hinglish (English alphabet like 'Bhai ye kya kar diya', 'Gaadi thuk gayi yaar'). Never use Devanagari script for titles or captions.
 
 You MUST output ONLY a valid JSON object matching this exact schema:
 {{
   "status": "success",
+  "category": "POLICE_CHASE_CHAOS | IMPOSSIBLE_STUNT_FAIL | NEXTGEN_GRAPHICS_PHYSICS | MISSION_FAIL_CHAOS | FUNNY_BANTER_REACTION",
   "clip_start": float,
   "clip_end": float,
   "hook_score": int,
   "energy_score": int,
   "virality_score": int,
   "hook_caption": "Short 3-6 word attention hook to display on screen",
-  "reason": "Brief explanation of the setup, action, and payoff in this 30-50s window",
+  "reason": "Brief explanation of the buildup, peak excitement, and payoff in this 50-58s window",
   "title": "Viral Click-Worthy Title (under 55 chars, curiosity-driven)",
   "description": "Shorts description with 4-5 relevant tags (#GTA6 #Shorts #Gaming)"
 }}
 
-If the entire transcript is boring, flat, or lacks any continuous 30+ second story with setup and payoff, return:
-{{"status": "failed_needs_new_chunk", "reason": "No continuous 30-50s narrative with setup and payoff found"}}
+If the entire transcript is boring, flat, or lacks any continuous 50+ second story with buildup and payoff, return:
+{{"status": "failed_needs_new_chunk", "reason": "No continuous 50-58s narrative with buildup and payoff found"}}
 
 Transcript Data:
 {transcript_chunk_json}"""
@@ -131,29 +136,29 @@ class HighlightDetector:
         duration = clip_end - clip_start
         total_available = transcript_data.get("duration", clip_end)
 
-        # Enforce strict 30s to 55s narrative clip duration with context
-        if duration < 30.0:
-            logger.info(f"Clip initial duration {duration:.1f}s is under 30s. Expanding boundary backward to capture context & forward for payoff...")
-            needed = 38.0 - duration
-            # Pull backward first to capture setup context
-            clip_start = max(0.0, clip_start - (needed * 0.65))
-            # Push forward to complete the punchline
-            clip_end = min(total_available, clip_start + 38.0)
+        # Enforce strict 50s to 58s narrative clip duration with buildup and context
+        if duration < 48.0:
+            logger.info(f"Clip initial duration {duration:.1f}s is under 48s. Expanding boundary backward for buildup context & forward for aftermath...")
+            needed = 54.0 - duration
+            # Pull backward first to capture setup context and buildup leading to the excitement
+            clip_start = max(0.0, clip_start - (needed * 0.70))
+            # Push forward to complete the aftermath and punchline
+            clip_end = min(total_available, clip_start + 54.0)
             duration = clip_end - clip_start
 
-            # If still near the end of the file, shift the entire window back
-            if duration < 28.0 and total_available >= 30.0:
+            # If still near the end of the file, shift the entire 54s window back
+            if duration < 46.0 and total_available >= 50.0:
                 clip_end = total_available
-                clip_start = max(0.0, total_available - 38.0)
+                clip_start = max(0.0, total_available - 54.0)
                 duration = clip_end - clip_start
 
-        elif duration > 55.0:
-            clip_end = clip_start + 50.0
+        elif duration > 59.0:
+            clip_end = clip_start + 57.0
             duration = clip_end - clip_start
 
-        # If after adjustment, duration is STILL less than 28 seconds, reject this chunk!
-        if duration < 28.0:
-            logger.warning(f"Chunk cannot provide a continuous 30s clip (got {duration:.1f}s). Discarding chunk...")
+        # If after adjustment, duration is STILL less than 45 seconds, reject this chunk!
+        if duration < 45.0:
+            logger.warning(f"Chunk cannot provide a continuous 50s clip with buildup (got {duration:.1f}s). Discarding chunk...")
             return None
 
         title = parsed.get("title", "GTA 6 Insane Moment!")
@@ -161,14 +166,16 @@ class HighlightDetector:
             title = title[:57] + "..."
 
         description = parsed.get("description", "#GTA6 #Gaming #Shorts")
+        category = parsed.get("category", "GTA6_ACTION")
         hook_score = int(parsed.get("hook_score", 8))
         energy_score = int(parsed.get("energy_score", 8))
         virality_score = int(parsed.get("virality_score", 85))
         hook_caption = parsed.get("hook_caption", title)
-        reason = parsed.get("reason", "High-retention attention hook identified.")
+        reason = parsed.get("reason", "High-retention buildup, peak excitement, and payoff identified.")
 
         highlight_result = {
             "status": "success",
+            "category": category,
             "clip_start": round(clip_start, 2),
             "clip_end": round(clip_end, 2),
             "duration": round(duration, 2),
@@ -183,7 +190,7 @@ class HighlightDetector:
 
         logger.info(
             f"Viral Highlight Detected: '{title}' [{clip_start}s -> {clip_end}s] ({duration:.1f}s) | "
-            f"Hook: {hook_score}/10, Energy: {energy_score}/10, Virality: {virality_score}/100 | "
+            f"Category: {category} | Hook: {hook_score}/10, Virality: {virality_score}/100 | "
             f"Hook Caption: '{hook_caption}'"
         )
         return highlight_result

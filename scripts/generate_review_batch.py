@@ -36,14 +36,14 @@ REVIEW_DIR = OUTPUT_DIR / "review_batch"
 REVIEW_DIR.mkdir(parents=True, exist_ok=True)
 
 TARGET_QUERIES = [
-    "Gamerfleet GTA stream funny moments",
-    "Techno Gamerz GTA funny moments gameplay",
-    "Mythpat GTA funny gameplay stream",
-    "GTA 6 funny moments stream",
-    "Total Gaming GTA stream funny",
-    "Funniest GTA stream moments gaming",
-    "Sidemen GTA stream funny moments",
-    "CarryMinati GTA funny stream gameplay"
+    "GTA 6 gameplay stream funny moments",
+    "Gamerfleet GTA 6 livestream gameplay",
+    "GTA VI crazy police chase gameplay stream",
+    "GTA 6 funny moments stream stunts",
+    "GTA 6 map exploration stream moments",
+    "GTA 6 graphics physics stream gameplay",
+    "GTA VI impossible jump stunt fail stream",
+    "GTA 6 Hindi livestream funny gameplay"
 ]
 
 def clean_filename(text: str) -> str:
@@ -54,10 +54,18 @@ def clean_filename(text: str) -> str:
 
 def main():
     logger.info("=" * 70)
-    logger.info("STARTING AUTONOMOUS 10-CLIP REVIEW BATCH GENERATION")
+    logger.info("STARTING AUTONOMOUS 10-CLIP GTA 6 REVIEW BATCH GENERATION (50-58s TARGET)")
     logger.info(f"Target Directory: {REVIEW_DIR}")
     logger.info("Auto-upload is DISABLED. All clips will be prepared for user rating.")
     logger.info("=" * 70)
+
+    # Clean previous batch
+    for old_f in REVIEW_DIR.glob("*.mp4"):
+        try: old_f.unlink()
+        except Exception: pass
+    for old_f in OUTPUT_DIR.glob("Short_*.mp4"):
+        try: old_f.unlink()
+        except Exception: pass
 
     downloader = VideoDownloader(TEMP_DIR)
     transcriber = Transcriber()
@@ -93,22 +101,22 @@ def main():
             stream_title = cand.get("title", "Unknown Stream")
             stream_url = cand.get("url") or video_id
             stream_views = cand.get("view_count", 0)
-            logger.info(f"\nEvaluating Candidate: '{stream_title}' (Views: {stream_views:,})")
+            logger.info(f"\nEvaluating GTA 6 Candidate: '{stream_title}' (Views: {stream_views:,})")
 
             raw_path = None
             ass_path = None
             run_id = uuid.uuid4().hex[:6]
 
-            # Try sampling middle ranges (35% and 55% for long streams)
-            for offset_ratio in [0.35, 0.55]:
+            # Try sampling middle ranges (30%, 45%, and 60% for long streams)
+            for offset_ratio in [0.30, 0.45, 0.60]:
                 if len(successful_clips) >= target_count:
                     break
 
                 try:
-                    # Ingest a 7-minute segment (420s) from the middle of gameplay (fast stream copy)
+                    # Ingest a 10-minute segment (600s) from the middle of gameplay (fast stream copy)
                     video_info = downloader.download_stream_segment(
                         stream_url_or_id=stream_url,
-                        max_duration_sec=420,
+                        max_duration_sec=600,
                         custom_offset_ratio=offset_ratio
                     )
                     raw_path = video_info["file_path"]
@@ -116,26 +124,27 @@ def main():
                     # Transcribe with GPU Whisper float16
                     transcript_data = transcriber.transcribe(raw_path)
                     words = transcript_data.get("words", [])
-                    if len(words) < 25:
+                    if len(words) < 35:
                         logger.info(f"Insufficient dialogue ({len(words)} words) at offset {offset_ratio*100:.0f}%. Trying next offset...")
                         if raw_path and os.path.exists(raw_path):
                             os.remove(raw_path)
                         continue
 
-                    # Attention-Seeking Transcript Analysis with Strict Context
+                    # Attention-Seeking Transcript Analysis with Strict 50-58s Context & Buildup
                     highlight = detector.detect_highlight(transcript_data)
-                    if not highlight or highlight.get("virality_score", 0) < 60 or highlight.get("duration", 0) < 28.0:
+                    if not highlight or highlight.get("virality_score", 0) < 60 or highlight.get("duration", 0) < 48.0:
                         score = highlight.get("virality_score", 0) if highlight else 0
                         dur = highlight.get("duration", 0) if highlight else 0
-                        logger.info(f"Clip not meeting context/duration standards (Duration: {dur:.1f}s, Score: {score}/100). Advancing...")
+                        logger.info(f"Clip not meeting 50s buildup/duration standards (Duration: {dur:.1f}s, Score: {score}/100). Advancing...")
                         if raw_path and os.path.exists(raw_path):
                             os.remove(raw_path)
                         continue
 
-                    # We found a viral highlight!
+                    # We found a viral 50-58s highlight with full buildup!
                     clip_start = highlight["clip_start"]
                     clip_end = highlight["clip_end"]
                     title = highlight["title"]
+                    category = highlight.get("category", "GTA6_ACTION")
                     hook_caption = highlight.get("hook_caption", title)
                     virality_score = highlight.get("virality_score", 85)
                     hook_score = highlight.get("hook_score", 8)
@@ -156,7 +165,7 @@ def main():
                     )
 
                     # Render vertical 9:16 video
-                    logger.info(f"Rendering Short #{clip_idx}: {final_filename}...")
+                    logger.info(f"Rendering Short #{clip_idx} (50-58s): {final_filename} [{highlight['duration']}s]...")
                     rendered_path = renderer.render_vertical_short(
                         raw_video_path=raw_path,
                         clip_start=clip_start,
@@ -178,6 +187,7 @@ def main():
                         "filename": final_filename,
                         "file_path": rendered_path,
                         "title": title,
+                        "category": category,
                         "stream_title": stream_title,
                         "streamer": cand.get("uploader", "Unknown"),
                         "duration_sec": highlight["duration"],
@@ -189,7 +199,7 @@ def main():
                         "user_feedback": ""
                     }
                     successful_clips.append(clip_entry)
-                    logger.info(f"SUCCESS! Created Short #{clip_idx}/{target_count}: {final_filename} (Virality: {virality_score}/100)")
+                    logger.info(f"SUCCESS! Created Short #{clip_idx}/{target_count}: {final_filename} ({highlight['duration']}s | Virality: {virality_score}/100)")
                     break  # Got a clip from this stream, move to next stream
 
                 except Exception as inner_err:
@@ -214,18 +224,19 @@ def main():
         json.dump(successful_clips, f, indent=2, ensure_ascii=False)
 
     md_lines = [
-        "# Aki Sidehustle - 10-Short Review & Rating Sheet",
+        "# Aki Sidehustle - GTA 6 High-Retention 50-60s Review & Rating Sheet",
         "",
-        "Rate each clip from 1 to 10. Your ratings will be used to fine-tune the autonomous clipping agent for maximum virality and retention.",
+        "Rate each 50-60s clip from 1 to 10. Your feedback calibrates the AI director for buildup, excitement pacing, and virality.",
         "",
-        "| # | Video File | Streamer / Source | Duration | Virality AI | Hook Caption | Your Rating (/10) | Feedback / Notes |",
-        "|---|---|---|---|---|---|---|---|"
+        "| # | Video File | Category | Streamer | Duration | Hook Banner | Premise, Buildup & Payoff | Your Rating (/10) |",
+        "|---|---|---|---|---|---|---|:---:|"
     ]
 
     for c in successful_clips:
         file_link = f"[{c['filename']}](file:///{Path(c['file_path']).as_posix()})"
+        cat = c.get("category", "GTA6_ACTION")
         md_lines.append(
-            f"| {c['number']} | {file_link} | {c['streamer']} | {c['duration_sec']}s | {c['virality_score']}/100 | {c['hook_caption']} | [  ] / 10 | {c['reason']} |"
+            f"| {c['number']} | {file_link} | `{cat}` | {c['streamer']} | **{c['duration_sec']}s** | {c['hook_caption']} | {c['reason']} | [  ] / 10 |"
         )
 
     md_lines.extend([

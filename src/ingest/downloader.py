@@ -17,16 +17,25 @@ class VideoDownloader:
         self.temp_dir = Path(temp_dir) if temp_dir else TEMP_DIR
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def is_gta6_title(title: str) -> bool:
+        """Verifies that the video is GTA 6 / GTA VI, and not older GTA 5."""
+        upper = title.upper()
+        has_gta6 = any(k in upper for k in ["GTA 6", "GTA VI", "GTA6", "GRAND THEFT AUTO 6", "GRAND THEFT AUTO VI"])
+        is_only_gta5 = ("GTA 5" in upper or "GTA V" in upper) and not has_gta6
+        return has_gta6 and not is_only_gta5
+
     def discover_streams(
         self,
         query_or_urls: str,
         max_streams: int = 5,
-        min_duration_sec: int = 1800
+        min_duration_sec: int = 1800,
+        require_gta6: bool = True
     ) -> List[Dict[str, Any]]:
         """
         Discovers candidate streams from a search query, comma-separated URLs, or playlist.
-        Filters for long streams (at least min_duration_sec, e.g. 30+ mins) to ensure
-        rich gameplay context and avoid short reaction clips.
+        Filters for long streams (at least min_duration_sec, e.g. 30+ mins) and strictly
+        enforces GTA 6 / GTA VI content when require_gta6 is True.
         """
         raw_items = [u.strip() for u in query_or_urls.split(",") if u.strip()]
         candidates = []
@@ -46,9 +55,9 @@ class VideoDownloader:
 
         # Case 2: YouTube Search Query
         search_query = query_or_urls.strip()
-        search_count = max(8, max_streams * 3)
+        search_count = max(10, max_streams * 4)
         search_target = f"ytsearch{search_count}:{search_query}"
-        logger.info(f"Discovering candidate 30+ min streams for query: '{search_query}' (min {min_duration_sec/60:.0f}m)")
+        logger.info(f"Discovering candidate 30+ min GTA 6 streams for query: '{search_query}' (min {min_duration_sec/60:.0f}m)")
 
         ydl_opts = {
             'quiet': True,
@@ -66,8 +75,14 @@ class VideoDownloader:
                     if not entry:
                         continue
                     v_id = entry.get('id')
-                    if not v_id:
+                    title = entry.get('title', '')
+                    if not v_id or not title:
                         continue
+
+                    # Strict GTA 6 Content Gate: Reject pure GTA 5 videos
+                    if require_gta6 and not self.is_gta6_title(title):
+                        continue
+
                     dur = entry.get('duration') or 0
                     # Filter for long-form streams (at least 30 minutes, or min_duration_sec)
                     if dur > 0 and dur < min_duration_sec:
@@ -76,26 +91,31 @@ class VideoDownloader:
                     view_count = entry.get('view_count') or 0
                     candidates.append({
                         "id": v_id,
-                        "title": entry.get('title', 'Unknown Stream Title'),
+                        "title": title,
                         "url": entry.get('url') or f"https://www.youtube.com/watch?v={v_id}",
                         "duration": dur,
                         "uploader": entry.get('uploader') or entry.get('channel', 'Unknown Creator'),
                         "view_count": view_count
                     })
 
-                # If no streams met min_duration, relax constraint
+                # If no streams met min_duration, relax duration but keep GTA 6 filter
                 if not candidates and entries:
-                    logger.info("No streams >=30m found, including top available streams...")
-                    for entry in entries[:max_streams]:
+                    logger.info("Relaxing duration filter for GTA 6 streams...")
+                    for entry in entries:
                         if entry and entry.get('id'):
+                            t = entry.get('title', '')
+                            if require_gta6 and not self.is_gta6_title(t):
+                                continue
                             candidates.append({
                                 "id": entry.get('id'),
-                                "title": entry.get('title', 'Unknown'),
+                                "title": t,
                                 "url": f"https://www.youtube.com/watch?v={entry.get('id')}",
                                 "duration": entry.get('duration', 0),
                                 "uploader": entry.get('uploader', 'Unknown'),
                                 "view_count": entry.get('view_count', 0)
                             })
+                            if len(candidates) >= max_streams:
+                                break
 
                 # Prioritize highest viewed / high engagement streams
                 candidates.sort(key=lambda x: x.get('view_count', 0), reverse=True)

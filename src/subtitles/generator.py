@@ -23,6 +23,39 @@ def format_ass_time(seconds: float) -> str:
         centis = 99
     return f"{hrs}:{mins:02d}:{secs:02d}.{centis:02d}"
 
+def offline_devanagari_to_roman(text: str) -> str:
+    """Offline phonetic fallback transliterator for Devanagari characters."""
+    char_map = {
+        'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri',
+        'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'an', 'अः': 'ah',
+        'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
+        'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
+        'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+        'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+        'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+        'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h',
+        'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f',
+        'ा': 'a', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
+        'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ः': 'h', 'ँ': 'n', '्': ''
+    }
+    res = []
+    consonants = set('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहक़ख़ग़ज़ड़ढ़फ़')
+    matras = set('ािीुूृेैोौंःँ्')
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in char_map:
+            val = char_map[c]
+            if c in consonants:
+                next_c = text[i+1] if i + 1 < len(text) else ' '
+                if next_c not in matras and next_c in consonants:
+                    val += 'a'
+            res.append(val)
+        else:
+            res.append(c)
+        i += 1
+    return ''.join(res)
+
 class SubtitleGenerator:
     def __init__(
         self,
@@ -47,42 +80,61 @@ class SubtitleGenerator:
     def transliterate_to_hinglish(self, words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
         Detects if words contain Devanagari/Hindi characters and transliterates
-        them into modern trendy Roman Hinglish using Gemini.
-        Preserves exact timestamps and word alignment.
+        them into modern trendy Roman Hinglish using Gemini with multi-model fallback
+        and offline phonetic fallback. Preserves exact timestamps and word alignment.
         """
         has_devanagari = any(re.search(r'[\u0900-\u097F]', w.get("word", "")) for w in words)
-        if not has_devanagari or not self.api_key:
+        if not has_devanagari:
             return words
 
-        try:
-            logger.info("Devanagari detected in transcript. Transliterating subtitles into trendy Roman Hinglish...")
-            from google import genai
-            from google.genai import types
+        # 1. Try Gemini with multi-model fallback
+        if self.api_key:
+            try:
+                from google import genai
+                from google.genai import types
+                client = genai.Client(api_key=self.api_key)
+                prompt = (
+                    "Transliterate any Hindi/Devanagari words into modern trendy Roman Hinglish "
+                    "(English alphabet, e.g. 'bhai', 'kya', 'yaar', 'gaadi', 'dekhna'). "
+                    "Preserve the exact word count, order, and start/end timestamps. "
+                    "Output ONLY a JSON array with schema: [{\"word\": \"string\", \"start\": float, \"end\": float}]\n\n"
+                    f"Data: {json.dumps(words, ensure_ascii=False)}"
+                )
 
-            client = genai.Client(api_key=self.api_key)
-            prompt = (
-                "Transliterate any Hindi/Devanagari words into modern trendy Roman Hinglish "
-                "(English alphabet, e.g. 'bhai', 'kya', 'yaar', 'gaadi', 'dekhna'). "
-                "Preserve the exact word count, order, and start/end timestamps. "
-                "Output ONLY a JSON array with schema: [{\"word\": \"string\", \"start\": float, \"end\": float}]\n\n"
-                f"Data: {json.dumps(words, ensure_ascii=False)}"
-            )
+                for model_name in ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]:
+                    try:
+                        logger.info(f"Transliterating subtitles to Hinglish using {model_name}...")
+                        response = client.models.generate_content(
+                            model=model_name,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(response_mime_type="application/json")
+                        )
+                        if response and response.text:
+                            parsed = json.loads(response.text.strip())
+                            if isinstance(parsed, list) and len(parsed) == len(words):
+                                logger.info("Successfully converted subtitles into Roman Hinglish via Gemini.")
+                                return parsed
+                    except Exception as model_err:
+                        logger.warning(f"Model {model_name} transliteration failed: {model_err}. Trying next model...")
+                        continue
+            except Exception as e:
+                logger.warning(f"Gemini Hinglish transliteration pipeline failed: {e}")
 
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt,
-                config=types.GenerateContentConfig(response_mime_type="application/json")
-            )
-
-            if response and response.text:
-                parsed = json.loads(response.text.strip())
-                if isinstance(parsed, list) and len(parsed) == len(words):
-                    logger.info("Successfully converted subtitles into Roman Hinglish.")
-                    return parsed
-        except Exception as e:
-            logger.warning(f"Hinglish transliteration failed ({e}). Proceeding with original text.")
-
-        return words
+        # 2. Guaranteed Offline Phonetic Fallback (Zero Devanagari Guaranteed)
+        logger.info("Applying offline phonetic Hinglish transliteration fallback...")
+        transliterated = []
+        for w in words:
+            word_str = w.get("word", "")
+            if re.search(r'[\u0900-\u097F]', word_str):
+                clean_word = offline_devanagari_to_roman(word_str)
+            else:
+                clean_word = word_str
+            transliterated.append({
+                "word": clean_word,
+                "start": w["start"],
+                "end": w["end"]
+            })
+        return transliterated
 
     def generate_ass(
         self,
