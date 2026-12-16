@@ -1,0 +1,31 @@
+# SIDEHUSTLE CORE — SYSTEM ARCHITECTURE
+
+## Current Repository Structure
+
+```text
+SideHustle/
+├── agent.py                     # YouTube workspace orchestrator (6-step pipeline)
+├── cli.py                       # Unified CLI & dashboard launcher
+├── docs/                        # SideHustle Core permanent specification, roadmap & policies
+├── logs/
+│   └── growth_intelligence.db   # SQLite store (evaluations, snapshots, series, weights, pillars, cache)
+└── src/
+    ├── core/                    # [Phase 1+] SideHustle Core shared intelligence layer
+    │   ├── resource_manager.py  # Hardware monitor (RAM/VRAM/CPU/GPU) + Eco/Balanced/Performance modes
+    │   └── model_router.py      # Ollama (qwen3:4b) + Gemini + Groq model gateway & JSON validator
+    ├── analytics/               # Channel insights, GrowthDatabase, YouTube Analytics feedback
+    ├── dashboard/               # FastAPI + flat dark UI (http://127.0.0.1:8000)
+    ├── evaluation/              # ViralClassifier + GrowthIntelligenceEvaluator + SeriesGenerator
+    ├── highlight/               # HighlightDetector (LLM + empirical calibration)
+    ├── ingest/                  # VideoDownloader, HeatmapExtractor, PodcastPeakScanner, AudioLoudnessScanner
+    ├── render/                  # VideoRenderer (9:16 crop, cinema_blur, push-in zoom, NVENC/libx264)
+    ├── subtitles/               # SubtitleGenerator (.ass Hormozi + Roman Hinglish)
+    ├── transcribe/              # Local CUDA faster-whisper (fp16)
+    ├── upload/                  # YouTubeAPIScheduler + DailyPublisher + Playwright fallback
+    ├── utils/                   # Config, IPv4 DNS fix, Logger, LLM client (Gemini->Groq)
+    └── voice/                   # Local Kokoro-82M TTS + SFX/ambient music bed
+```
+
+## Architectural Boundary
+- `src/core/` is **workspace-agnostic**. It must not import YouTube-specific upload or video-cropping logic.
+- `agent.py` and `src/analytics|evaluation|upload/...` represent **Workspace 1 (`youtube_sidehustle`)** and consume `src/core/` services.

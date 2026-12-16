@@ -1,0 +1,132 @@
+# SIDEHUSTLE CORE — PERMANENT DEVELOPMENT ROADMAP
+
+Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
+
+---
+
+## Phase 0: Repository Inspection & Planning `[DONE]`
+- [x] Inspect full existing repository (`agent.py`, `src/`, `cli.py`, SQLite `logs/growth_intelligence.db`).
+- [x] Preserve existing YouTube automation pipeline & Growth Intelligence v2.
+- [x] Check Ollama installation and local model availability (`ollama` not yet installed; documented in `CORE_PROGRESS.md`).
+- [x] Establish permanent documentation suite in `docs/`.
+
+## Phase 1: Local Runtime Foundation `[DONE]`
+- [x] Implement `src/core/resource_manager.py` (Windows RAM via `ctypes`, NVIDIA VRAM/GPU via `nvidia-smi`, Eco/Balanced/Performance modes, fail-closed checks).
+- [x] Implement `src/core/model_router.py` (Ollama `qwen3:4b` gateway with `keep_alive: 0`, `num_ctx: 4096`, structured JSON validation, automatic Gemini/Groq routing & fallback).
+- [x] Expose SideHustle Core mode/resource status & mode switching in dashboard (`/api/core/status`, `/api/core/mode`).
+- [x] User approval & project-local installation of Ollama (`tools/ollama/`) + `qwen3:4b` + `nomic-embed-text` (`models/ollama/`).
+- [x] Live `ollama ps` VRAM measurement & `qwen3:4b` structured-output benchmark on RTX 3050 6 GB (`keep_alive=0` verified).
+- [x] Verify existing YouTube pipeline compatibility (scoring decisions unchanged).
+
+## Phase 2: Persistent Memory `[DONE]`
+- [x] Structured memory tables in SQLite (`core_memories`, `core_decisions`, `core_task_history` in `logs/core_memory.db`) with `workspace_id` isolation.
+- [x] Semantic memory index using `nomic-embed-text` (`keep_alive=0`, never co-resident with `qwen3:4b`, lexical fallback in Eco mode).
+- [x] Project separation (`workspace_id` scoping + SHA-256 deduplication).
+- [x] Decision history & task history (`record_decision`, `record_task`).
+- [x] Memory retrieval & maintenance (`retrieve_memories`, `maintain` pruning + `/api/core/memory`).
+
+## Phase 3: YouTube Intelligence & Learning `[DONE]`
+- [x] Growth Score v2 (`20/20/15/15/15/10/5`) + 4 mandatory independent gates.
+- [x] Audience Intelligence, Hook Intelligence, Hybrid Content Assistant, Series Intelligence, and append-only Analytics Snapshots (`logs/growth_intelligence.db`).
+- [x] Trend lifecycle analysis (`compute_trend_lifecycle`: `emerging` / `peaking` / `plateau` / `decaying`) & empirical weight calibration hook.
+
+## Phase 4: Skills & Autonomy `[DONE]`
+- [x] Typed Skill Registry (`src/core/skill_brain.py`: schemas, `autonomous` vs `requires_approval` permission gate, timeout, resource checks, recovery hints).
+- [x] Persistent SQLite Task Scheduler (`src/core/scheduler.py`: priorities, dependencies, crash recovery, retry limits, duplicate prevention, daily summaries).
+- [x] Executive Brain multi-step goal planner (`src/core/executive_brain.py`: `/api/core/goal`).
+- [x] Dashboard API (`/api/core/skills`, `/api/core/tasks`, `/api/core/tasks/run-next`, `/api/core/goal`).
+
+## Phase 5: Multimodal Intelligence `[DONE]`
+- [x] Specialist routing for document, image (PIL + Gemini Vision), and audio/video (`ffprobe`) understanding (`src/core/multimodal_brain.py`).
+
+## Phase 6: Advanced Model Adaptation `[DONE]`
+- [x] Stage 2 traditional ML predictor & baseline comparator (`src/core/learning_brain.py`: NumPy Ridge regressor gated at `min_samples=15`, MAE baseline comparison, experiment log).
+- [x] Fixed evaluation dataset extraction from `logs/growth_intelligence.db` (`36` linked videos, `baseline_mae=74.912` vs `candidate_mae=4.099` promoted).
+- [x] Model versioning & rollback (`LearningBrain.get_active_model()`, `LearningBrain.rollback_experiment()`).
+- [x] Stage 3 LoRA/QLoRA fine-tuning intentionally excluded for the RTX 3050 6 GB hardware budget (keep base `qwen3:4b` + Stage 2 Ridge predictor).
+
+## Phase 7: Multiple Workspaces `[DONE]`
+- [x] Workspace Manager (`src/core/workspace_manager.py`: SQLite registry, per-workspace skill permissions, `/api/core/workspaces`, pre-registered `youtube_sidehustle` active).
+
+> **Note:** Future `SideQuest` workspace (former Phase 8) removed from active roadmap per user directive (`2026-12-13`).
+
+
+---
+
+## Video Quality Improvements (Active Milestone)
+
+**Scope Constraint:** Implement ONLY the two video quality improvements below. Do **NOT** implement or plan any "With AI" opening text/label feature or unrelated presentation changes.
+
+### VQ-1: Natural, Expressive AI Narration (`Tested`)
+- **Current Implementation:** `src/voice/voiceover.py` (`VoiceoverEngine`) using local Kokoro-82M ONNX (`models/kokoro/kokoro-v1.0.onnx` + `voices-v1.0.bin`) with `am_puck`/`am_fenrir`/`am_michael`/`am_onyx` blends and FFmpeg EQ/ducking (`overlay_voiceover_with_ducking`).
+- **Identified Problems:** Default `hype_streamer` leans heavily on `am_puck` (thin/bright), `kokoro.create()` is called without `sentence_pause`, `clause_pause`, or `continuous=True`, sentence-level emotional/style analysis is missing, endings can clip without trailing pad, and configurable narration presets (`Natural`, `Energetic`, `Dramatic`, `Custom`) are absent.
+- **Planned Solution:**
+  - Upgrade `VOICE_PRESETS` and add narration style presets (`Natural`, `Energetic`, `Dramatic`, `Custom`) with deeper, warmer voice blends (`am_onyx`, `bm_george`, `am_adam`, `am_michael`, `am_fenrir`).
+  - Add sentence-level delivery style analyzer (`excited`, `curious`, `dramatic`, `conversational`, `serious`, `calm`, `emphatic`) controlling per-sentence speed, `sentence_pause`, `clause_pause`, and `continuous=True`.
+  - Add trailing silence/fade pad to prevent clipped endings and tune chest-warmth EQ + natural dynamics in `overlay_voiceover_with_ducking`.
+- **Files Modified:** `src/voice/voiceover.py`, `src/utils/config.py` (if needed), `agent.py`.
+- **Dependencies:** Existing local Kokoro-82M ONNX (`kokoro_onnx`) and FFmpeg; zero new paid APIs.
+
+### VQ-2: Accurate Automatic Caption Synchronization (`Tested`)
+- **Current Implementation:** `agent.py` Step 4 calls `SubtitleGenerator.generate_ass()` using `transcript_data["words"]` from the raw 2-minute audio window *before* Step 5 slices/trims the video (`force_keyframes_at_cuts=False` keyframe seek offset) and *before* `VoiceoverEngine.overlay_voiceover_with_ducking()` mixes in the intro narration.
+- **Identified Problems:** `.ass` timestamps reflect the pre-cut raw window rather than the final rendered/voiced audio, causing captions to drift early/late and miss spoken narration words.
+- **Planned Solution:**
+  - Render vertical `9:16` video clean first (`ass_subtitle_path=None` supported in `VideoRenderer.render_vertical_short`), mix the final narration audio (`overlay_voiceover_with_ducking`), extract 16kHz mono PCM from the **FINAL** rendered audio, invalidate old raw timestamps, and run existing local `Transcriber` (`faster-whisper` CUDA `float16`, `word_timestamps=True`) to align words directly to the final audio.
+  - Regenerate `.ass` with readable line breaks and mobile-safe positioning and burn `.ass` onto the final video.
+- **Files Modified:** `src/render/cropper.py`, `src/captions/subtitles.py` (if needed), `agent.py`.
+- **Dependencies:** Existing local `faster-whisper` (`Transcriber`) and FFmpeg; sequential execution to respect RTX 3050 6GB VRAM limit.
+
+
+---
+
+## Adaptive Male Voiceover (Chatterbox TTS)
+
+**Status:** `In Progress` (Milestone 1: Repository & Dependency Inspection)  
+**Target Identity:** Consistently male, mature Indian male creator/podcast-host personality (English + Hindi + code-switched Hinglish), never silently falling back to female or unverified voices.  
+**Production Rule:** Do **NOT** replace existing Kokoro-82M production TTS until Milestone 9 audition samples are generated, evaluated, and explicitly approved by the user.
+
+### Milestones
+1. **Repository and dependency inspection** (`Tested`): Verified `resemble-ai/chatterbox` (MIT license, public research asset, 0.5B Multilingual V3) and strict dependency pins (`torch==2.6.0`, `transformers==5.2.0`, `diffusers==0.29.0`, `numpy<2`).
+2. **Hardware compatibility test** (`Tested`): Benchmarked `ChatterboxMultilingualTTS` on RTX 3050 6 GB (`LOAD_SEC=16.73s`, `GEN_SEC=11.13s`, `ALLOC_MB=3074.8`, `PEAK_MB=3195.6` — fits under 4.5 GB VRAM limit; isolated subprocess unloads 100% of VRAM on exit).
+3. **Chatterbox installation** (`Tested`): Installed `chatterbox-tts==0.1.7` + `torch==2.6.0+cu124` in isolated Python 3.11.9 `.venv_chatterbox`, with model cache in `models/chatterbox_cache/` and `perth.DummyWatermarker` Windows fallback.
+4. **Male reference voice setup** (`Tested`): Extracted clean 12.0s 24kHz mono speech reference `assets/voice_references/male_english_reference.wav` from user-supplied `scratch/Akshat Sahay VideoCV.mp4`; `male_hindi_reference.wav` pending optional Hindi recording (fail-closed `MissingMaleReferenceError` guard active).
+5. **English/Hindi generation tests** (`Tested`): Generated 6 cloned voice samples in `output/chatterbox_auditions/` (EN Tech/Confident, EN Creator/Energetic, EN Business/Serious, EN Emotional Story, Hinglish, and Hindi) at `peak_vram_mb=3702.8`.
+6. **Adaptive narration implementation** (`Tested`): Implemented `ChatterboxAdaptiveNarrator` (`detect_script_language`, `analyze_narration_profile` for tech/business/gaming/suspense/educational/emotional/creator, unit-tested).
+7. **Caption alignment integration** (`Tested`): `agent.py` already aligns captions to the **final** voiced/mixed audio via `faster-whisper` after `VoiceoverEngine` completes and Chatterbox unloads.
+8. **Production pipeline integration** (`Implemented`): Wired `VoiceoverEngine.generate_hook_voiceover(..., tts_engine=...)` + `TTS_ENGINE` config (`kokoro` remains default until Milestone 9 approval).
+9. **Quality testing and user approval** (`Tested — Approved`): User auditioned and approved `10_exact_voice_normal_accent_en.wav` (dedicated English `ChatterboxTTS`, `cfg_weight=0.55`, `exaggeration=0.44`, `repetition_penalty=1.2`); locked into `assets/voice_references/` and set `TTS_ENGINE=chatterbox` as production default with `delay_clip_until_narration_ends=True`.
+
+
+---
+
+## Emotional Connection and Subscriber Growth Engine (`Tested`)
+
+- [x] **New Content Pillars (35/25/20/20):** Configured in `src/evaluation/emotional_growth.py` & `src/analytics/growth_db.py` (`Relatable real-life situations and emotions` 35%, `Movie storytelling, character analysis and meaningful scenes` 25%, `Creator and podcast moments` 20%, `Gaming, internet culture, technology and experimental content` 20%).
+- [x] **Resonance & 6-Part Storytelling (`EmotionalGrowthEngine`):** Evaluates emotional theme, target audience, and why a topic resonates; builds 6-part original narrative outlines without generic clichés or fabricated claims.
+- [x] **Movie Copyright & Editorial Gate:** Blocks simple scene compilations, rejects cropping/subtitles/filters/AI-narration-only transformation, and holds uncertain/movie footage for human approval (`auto_publish_allowed=False`) in `agent.py`.
+- [x] **Emotional Growth Scoring & Per-1K Analytics Loop:** Scores all 10 dimensions with mandatory gate enforcement + tracks `likes_per_1k`, `comments_per_1k`, `shares_per_1k`, and `subs_per_1k` with `min_samples_for_adaptation=5` guard.
+
+
+---
+
+## Balanced Content Intelligence & Persistent Learning Roadmap (`Tested`)
+
+1. [x] **Inspect existing discovery, scoring & analytics** (`Tested`): Mapped `emotional_growth.py`, `growth_intelligence.py`, `growth_db.py`, and `channel_insights.py`.
+2. [x] **Independent topic & format registries** (`Tested`): Implemented 10 decoupled presentation formats in `src/evaluation/content_intelligence.py` (`FORMAT_REGISTRY`).
+3. [x] **Content-diversity controls** (`Tested`): Implemented `select_diverse_topic_and_format()` preventing back-to-back repetition and balancing proven formats with exploration.
+4. [x] **Occasional thinking monologue support** (`Tested`): Implemented `build_thinking_monologue()` (low-distraction visuals, natural male narration, natural endings without forced CTAs, capped `max_recent_share=0.15`).
+5. [x] **Extended 11-dimension audience-connection scoring** (`Tested`): Implemented `score_audience_connection()` (videos need not score high on every dimension; rights/policy gates mandatory).
+6. [x] **Structured persistent learning records** (`Tested`): Implemented `published_experiments` & `learning_discoveries` tables in `src/analytics/learning_repo.py` preserving both successful and failed hypotheses.
+7. [x] **Historical YouTube performance integration** (`Tested`): Joined `published_experiments` with `analytics_snapshots` and normalized per-1K metrics (`likes_per_1k`, `subs_per_1k`, etc.).
+8. [x] **Experiment tracking & learning reports** (`Tested`): Implemented `generate_learning_report()` + `/api/learning/report` endpoint + privacy-safe `analyze_comment_themes()`.
+9. [x] **Exportable datasets** (`Tested`): Implemented `export_learning_dataset()` (CSV + optional Parquet in `logs/exports/`) + `/api/learning/export` endpoint.
+10. [x] **Future data science & human-control readiness** (`Documented`): Schema documented for Pandas/NumPy/ML workflows; human approval remains mandatory for strategy/editorial changes.
+
+
+---
+
+## Priority Upgrade: Reliable Full Autonomy & End-to-End YouTube Publishing (`Tested`)
+
+- [x] **Persistent Publishing State Machine (`src/upload/publishing_queue.py`):** `GENERATED → QUALITY_CHECKED → READY_TO_UPLOAD → UPLOADING → UPLOADED → YOUTUBE_PROCESSING → PUBLISHED` (+ `RETRY_WAIT`, `FAILED`, `NEEDS_APPROVAL`), exponential backoff, `videos().list` status verification, and post-verification cleanup.
+- [x] **Resource-Aware Priority Scheduler (`src/core/resource_manager.py`):** `light` / `medium` / `heavy` execution tiers with CPU, RAM, VRAM, disk, network, thermal, and hysteresis guards (runs cleanly while user watches videos/TV series when spare resources exist).
+- [x] **Daily Mission Controller & Operational Insight Report (`src/core/mission_controller.py`, `/api/core/mission`):** Inspects time, verified `PUBLISHED` count, pending/retry upload queue, diversity, and resources; prioritizes finishing pending uploads before generating new clips.

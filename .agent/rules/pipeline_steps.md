@@ -1,50 +1,32 @@
-# 6-Step Pipeline Implementation Rules
+# 6-Step Hybrid Pipeline Implementation Rules
 
-### Step 1: Ingestion (`yt-dlp`)
-- Download 1080p landscape stream or video.
-- Cut or download in ~10-minute chunks to prevent VRAM spikes during transcription.
-- Store temporarily in `./temp/`.
+### Step 1: Peak Discovery & Safe Ingest (`src/ingest/`)
+- Enforce copyright safety in `VideoDownloader.discover_streams`: block music videos, trailers, soundtracks, `VEVO`/label channels, and videos shorter than `300s` (preferring `10m–2h` long-form sources).
+- Peak detection cascade:
+  1. `HeatmapExtractor.fetch_heatmap_peaks()` (YouTube `Most Replayed` crowd markers, zero media download).
+  2. For podcast/discussion content (`is_podcast_content`): `PodcastPeakScanner.scan_captions()` (`.json3`/`.vtt` hook & WPM burst scorer) -> fallback to `PodcastPeakScanner.scan_vocal_cadence()` (CPU VAD turn-taking + ZCR/RMS variance).
+  3. For gaming/action content: `AudioLoudnessScanner.scan_peaks()` (CPU rolling RMS dB spikes).
 
 ### Step 2: Local Transcription (`faster-whisper`)
-- Model: `faster-whisper` (e.g. `small` or `medium` for English) on NVIDIA GPU:
-  `WhisperModel(model_size_or_path, device="cuda", compute_type="float16")`.
-- Audio extraction using FFmpeg.
-- Extract with `word_timestamps=True`.
-- Retain word list with `(word, start, end)`.
+- Download only a 2-minute audio window around each candidate peak into `./temp/`.
+- Model: `faster-whisper` (`small`) on NVIDIA GPU: `WhisperModel("small", device="cuda", compute_type="float16")`.
+- Extract with `word_timestamps=True` and retain `(word, start, end)` timings.
 
-### Step 3: Highlight Detection (Gemini Free Tier API)
-- Model: `gemini-1.5-flash` or `gemini-2.0-flash` (free tier via Google GenAI SDK).
-- Strictly follow the prompt and JSON schema in PRD Section 5:
-  ```json
-  {
-    "status": "success",
-    "clip_start": float,
-    "clip_end": float,
-    "title": "string",
-    "description": "string"
-  }
-  ```
-  Or `{"status": "failed_needs_new_chunk"}`.
-- Duration validation: `clip_end - clip_start` must be between 30.0 and 59.0 seconds.
+### Step 3: Highlight Detection & Empirical Scoring (`src/highlight/`, `src/evaluation/`)
+- Primary models: `gemini-3.1-flash-lite` -> `gemini-3.5-flash-lite` via Google GenAI SDK.
+- Enforce continuous `30.0–58.0s` buildup + climax arc and punchy `hook_caption` (no clickbait/outdated years).
+- Combine Gemini score with `ViralClassifier` empirical benchmarks (target WPM, first-word latency, first-3s word count, max silence).
 
 ### Step 4: Animated Subtitles (`.ass`)
 - Parse word timestamps for the selected clip interval.
-- Build ASS subtitle script with Hormozi-style styling:
-  - Font: Bold sans-serif (e.g., Arial Black / Montserrat / Impact).
-  - High-visibility colors: bright yellow/green/cyan for active word, white for inactive words.
-  - Black border/outline (`BorderStyle=1`, `Outline=3`).
-  - Centered or bottom-third placement (`Alignment=2` or `Alignment=5`).
+- Build ASS subtitle script with Hormozi-style active-word highlighting (`BorderStyle=1`, `Outline=3`) and a `3.5s` top hook banner.
 
-### Step 5: Video Formatting (`ffmpeg`)
-- Accurate cut: `-ss {clip_start} -to {clip_end}` with stream re-encode.
-- Crop 16:9 to 9:16 vertical: `crop=ih*9/16:ih`.
-- Subtitle filter: `-vf "crop=ih*9/16:ih,ass=subtitles.ass"` (or appropriate escape for Windows paths).
-- Output audio: AAC 192k; Video: H.264 nvenc or libx264.
-- Save to `./output/`.
+### Step 5: Laser 9:16 Render & Local Voiceover Mastering (`ffmpeg` + `Kokoro-82M`)
+- Laser-fetch exact `~50s` `1080p` slice via `download_targeted_video_slice` (`bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best`).
+- Crop `16:9` to `9:16` (`crop=ih*9/16:ih`), scale to `1080x1920`, burn `.ass` subtitles, and output to `./output/`.
+- Synthesize local intro hook via `VoiceoverEngine` (`Kokoro-82M` ONNX with weighted voice style blends `hype_streamer`/`podcast_deep`, `speed=1.08`, prosody punctuation shaping) and master with FFmpeg studio EQ/compression + `normalize=0` mix + `0.22` background ducking.
 
-### Step 6: Headless Multi-Platform Upload (`Playwright`)
-- YouTube Shorts + Instagram Reels.
-- Load persistent Chrome context with the dedicated profile.
-- Schedule publishing during US peak times (2:30 AM to 6:30 AM IST) with randomized minutes.
-- Human simulation delays: `2.5` - `6.0` seconds.
-- Auto-clean temporary chunk files and uploaded MP4s upon verified completion.
+### Step 6: Scheduled YouTube Upload (`YouTube Data API v3` + Playwright fallback)
+- Upload & schedule via `YouTubeAPIScheduler` with niche-adaptive `categoryId` (`20` Gaming, `28` Science & Tech, `23` Comedy, `22` People & Blogs) and tags.
+- Stagger publish times during US Peak Hours (`2:30 AM – 6:30 AM IST`) with randomized minute offsets.
+- Auto-clean temporary files (`./temp/`) and uploaded `.mp4`s (`./output/`) upon verified upload.

@@ -1,0 +1,19 @@
+# SIDEHUSTLE CORE — PERMISSIONS & SECURITY POLICY
+
+## Autonomous Permissions (Allowed Without Prompting)
+- Local research, internal analysis, summaries, scoring, memory retrieval.
+- Approved workflows (including existing YouTube Shorts pipeline **only when all mandatory rights/originality/duplicate/policy gates pass**).
+- Isolated tests and status reports.
+
+## Explicit Approval Required
+- Software installation (e.g., Ollama, Python packages, CLI tools).
+- File deletion outside temporary pipeline cleanup.
+- Destructive database migrations/drops.
+- Spending money or connecting new external accounts.
+- Sending external messages or publishing outside existing approved workflows.
+- Modifying permissions or safety rules.
+
+## Safeguards
+- LLMs must never execute arbitrary shell commands without application-level validation.
+- Never expose `.env` API keys (`GEMINI_API_KEY`, `GROQ_API`) or OAuth tokens (`token.json`, `client_secrets.json`) in logs or prompts.
+- Preserve audit logs, SQLite backups, task timeouts, and emergency stop controls.
