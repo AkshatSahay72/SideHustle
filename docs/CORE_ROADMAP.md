@@ -178,3 +178,11 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Phase 8 — Campaign-Specific Production Strategies (`Tested`):** Added `VyroCampaignStrategyRouter` (`src/vyro/strategies.py`) supporting Strategy A (long-form shared discovery), Strategy B (preselected clips respecting `editing_allowed`), Strategy C (original UGC script), and Strategy D (Collab pre-publication review gate).
 - [x] **Phase 9 — Submission Tracking, Performance Learning & Earnings (`Tested`):** Mandatory `permission_basis` source rights check + isolated `workspace_candidate_decisions` + separate YouTube/Vyro learning & earnings tables.
 - [x] **Phase 10 — Recovery, Overnight Scheduling & Long-Term Operation (`Tested`):** Stage-level resumable checkpoints, `/api/discovery/status` + `/api/vyro/status` UI telemetry, and `tests/test_shared_discovery_engine.py`.
+
+---
+
+## Shared YouTube Channel + Vyro Integration Boundary (`Tested`)
+
+- [x] **Immutable Content Origin Attribution (`src/analytics/growth_db.py`, `src/upload/publishing_queue.py`):** Tagged `uploaded_clips`, `analytics_snapshots`, `clip_evaluations`, and `publishing_jobs` with `content_origin` (`REGULAR` | `VYRO_CAMPAIGN` | `OTHER`) + `campaign_id`, plus `get_origin_performance_comparison()` (keeping campaign earnings strictly separate in `logs/vyro_pipeline.db`).
+- [x] **Unified Publishing Decision Engine (`src/core/publishing_coordinator.py`, `GET /api/publishing/coordinator`):** Coordinates `REGULAR` and `VYRO_CAMPAIGN` uploads on the same channel calendar (daily/weekly caps, Vyro share cap, `90m` upload spacing, regular-video displacement protection, and automatic Vyro throttling if channel retention/subs drop while surfacing deadline conflicts).
+- [x] **Shared YouTube Channel Publishing (`src/vyro/publisher.py`, `src/vyro/compliance.py`):** Routes Vyro YouTube Shorts through the shared `PublishingQueue` & `YouTubeAPIScheduler` (`delete_after_verify=False` to preserve Vyro source files), verified by `tests/test_shared_channel_boundary.py`.

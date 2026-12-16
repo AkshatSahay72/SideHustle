@@ -9,15 +9,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from src.core.publishing_coordinator import UnifiedPublishingCoordinator
+from src.upload.publishing_queue import PublishingQueue
 from src.utils.logger import logger
 from src.vyro.db import VyroDatabase
 
 
 class VyroPublishingManager:
-    """Publishes compliant Vyro clips and tracks submissions & earnings."""
+    """Publishes compliant Vyro clips via the shared channel coordinator and tracks submissions."""
 
-    def __init__(self, db: Optional[VyroDatabase] = None):
+    def __init__(
+        self,
+        db: Optional[VyroDatabase] = None,
+        coordinator: Optional[UnifiedPublishingCoordinator] = None,
+        queue: Optional[PublishingQueue] = None,
+    ):
         self.db = db or VyroDatabase()
+        self.queue = queue or PublishingQueue()
+        self.coordinator = coordinator or UnifiedPublishingCoordinator(queue=self.queue)
 
     def publish_and_prepare_submission(self, campaign: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, Any]:
         job_id = job["job_id"]
@@ -44,37 +53,54 @@ class VyroPublishingManager:
             ) or {}
 
         account = accounts[0]
-        token_path = (account.get("token_path") or "").strip()
         clip_path = Path(job.get("clip_path") or "")
         if not clip_path.exists():
             return self.db.transition_job(job_id, "FAILED", last_error="Rendered clip file missing on disk.") or {}
 
-        # Attempt authorized YouTube upload if dedicated Vyro OAuth token exists
-        if platform == "youtube_shorts" and token_path and Path(token_path).exists():
-            try:
-                from src.upload.youtube_api import upload_short_via_api
+        # Coordinate with the shared YouTube channel calendar before publishing
+        if platform == "youtube_shorts":
+            coord = self.coordinator.evaluate_upload_candidate(
+                content_origin="VYRO_CAMPAIGN",
+                campaign_id=campaign["campaign_id"],
+                deadline_at=str(campaign.get("deadline_at") or ""),
+            )
+            if not coord.get("allowed"):
+                target_state = "PAUSED_APPROVAL" if coord.get("conflicts") else "COMPLIANCE_CHECKED"
+                return self.db.transition_job(
+                    job_id,
+                    target_state,
+                    last_error=coord.get("reason") or "Deferred by unified publishing coordinator.",
+                ) or {}
 
-                res = upload_short_via_api(
-                    video_path=str(clip_path),
-                    title=job.get("title") or campaign.get("title") or "Short",
-                    description=job.get("caption_text") or "",
-                    token_path=Path(token_path),
-                )
-                if res and res.get("video_id"):
-                    vid = res["video_id"]
-                    url = res.get("url") or f"https://www.youtube.com/shorts/{vid}"
-                    now = datetime.now(timezone.utc).isoformat()
-                    return self.db.transition_job(
-                        job_id,
-                        "PUBLISHED",
-                        account_identity=account["account_id"],
-                        published_url=url,
-                        platform_post_id=vid,
-                        published_at=now,
-                        submission_status="awaiting_vyro_submission",
-                    ) or {}
+            # Route through the shared PublishingQueue & YouTubeAPIScheduler (preserving source file for Vyro)
+            try:
+                from src.upload.youtube_api import TOKEN_FILE
+
+                if TOKEN_FILE.exists():
+                    pub_job = self.queue.create_job(
+                        video_path=str(clip_path),
+                        title=job.get("title") or campaign.get("title") or "Short",
+                        description=job.get("caption_text") or "",
+                        source_video_id=job.get("source_url") or "",
+                        content_origin="VYRO_CAMPAIGN",
+                        campaign_id=campaign["campaign_id"],
+                        initial_state="READY_TO_UPLOAD",
+                    )
+                    pq_res = self.queue.process_job(pub_job["job_id"], delete_after_verify=False)
+                    if pq_res.get("status") == "published":
+                        pq_job = pq_res.get("job") or {}
+                        now = datetime.now(timezone.utc).isoformat()
+                        return self.db.transition_job(
+                            job_id,
+                            "PUBLISHED",
+                            account_identity=account["account_id"],
+                            published_url=pq_job.get("youtube_url") or "",
+                            platform_post_id=pq_job.get("youtube_video_id") or "",
+                            published_at=now,
+                            submission_status="awaiting_vyro_submission",
+                        ) or {}
             except Exception as e:
-                logger.warning(f"[VyroPublisher] YouTube upload failed for {job_id}: {e}")
+                logger.warning(f"[VyroPublisher] Shared YouTube upload failed for {job_id}: {e}")
                 return self.db.schedule_job_retry(job_id, str(e))
 
         # Assisted publishing handoff (when IG/X API or dedicated OAuth token is not configured)

@@ -173,6 +173,12 @@ class GrowthDatabase:
                 "ALTER TABLE clip_evaluations ADD COLUMN policy_compliant INTEGER DEFAULT 1",
                 "ALTER TABLE series_ideas ADD COLUMN why_performed_well TEXT DEFAULT ''",
                 "ALTER TABLE series_ideas ADD COLUMN recurring_opportunity TEXT DEFAULT ''",
+                "ALTER TABLE uploaded_clips ADD COLUMN content_origin TEXT NOT NULL DEFAULT 'REGULAR'",
+                "ALTER TABLE uploaded_clips ADD COLUMN campaign_id TEXT DEFAULT ''",
+                "ALTER TABLE analytics_snapshots ADD COLUMN content_origin TEXT NOT NULL DEFAULT 'REGULAR'",
+                "ALTER TABLE analytics_snapshots ADD COLUMN campaign_id TEXT DEFAULT ''",
+                "ALTER TABLE clip_evaluations ADD COLUMN content_origin TEXT NOT NULL DEFAULT 'REGULAR'",
+                "ALTER TABLE clip_evaluations ADD COLUMN campaign_id TEXT DEFAULT ''",
             ):
                 try:
                     conn.execute(stmt)
@@ -901,3 +907,37 @@ class GrowthDatabase:
             "min_samples_for_adaptation": min_samples_for_adaptation,
             "by_pillar": pillar_rates,
         }
+
+    def get_origin_performance_comparison(self) -> Dict[str, Any]:
+        """Compares shared-channel analytics across REGULAR, VYRO_CAMPAIGN, and OTHER origins."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    COALESCE(a.content_origin, 'REGULAR') AS origin,
+                    COUNT(DISTINCT a.video_id) AS videos,
+                    COALESCE(SUM(a.views), 0) AS views,
+                    AVG(a.avg_pct_viewed) AS avg_retention_pct,
+                    COALESCE(SUM(a.likes), 0) AS likes,
+                    COALESCE(SUM(a.comments), 0) AS comments,
+                    COALESCE(SUM(a.shares), 0) AS shares,
+                    COALESCE(SUM(a.subscribers_gained), 0) AS subs_gained
+                FROM analytics_snapshots a
+                INNER JOIN (
+                    SELECT video_id, MAX(id) AS max_id FROM analytics_snapshots GROUP BY video_id
+                ) m ON a.id = m.max_id
+                GROUP BY COALESCE(a.content_origin, 'REGULAR')
+                """
+            ).fetchall()
+        out: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            views = max(1, int(r["views"] or 0))
+            out[str(r["origin"])] = {
+                "videos": int(r["videos"] or 0),
+                "views": int(r["views"] or 0),
+                "avg_retention_pct": round(float(r["avg_retention_pct"]), 2) if r["avg_retention_pct"] is not None else None,
+                "likes_per_1k": round((int(r["likes"] or 0) / views) * 1000.0, 2),
+                "comments_per_1k": round((int(r["comments"] or 0) / views) * 1000.0, 2),
+                "subs_per_1k": round((int(r["subs_gained"] or 0) / views) * 1000.0, 2),
+            }
+        return out

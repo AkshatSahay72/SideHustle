@@ -47,6 +47,8 @@ class PublishingQueue:
                     file_hash TEXT DEFAULT '',
                     content_pillar TEXT DEFAULT '',
                     presentation_format TEXT DEFAULT '',
+                    content_origin TEXT NOT NULL DEFAULT 'REGULAR',
+                    campaign_id TEXT DEFAULT '',
                     state TEXT NOT NULL DEFAULT 'GENERATED',
                     youtube_video_id TEXT DEFAULT '',
                     youtube_url TEXT DEFAULT '',
@@ -63,6 +65,14 @@ class PublishingQueue:
                 CREATE INDEX IF NOT EXISTS idx_pub_hash ON publishing_jobs(file_hash);
                 """
             )
+            for stmt in (
+                "ALTER TABLE publishing_jobs ADD COLUMN content_origin TEXT NOT NULL DEFAULT 'REGULAR'",
+                "ALTER TABLE publishing_jobs ADD COLUMN campaign_id TEXT DEFAULT ''",
+            ):
+                try:
+                    conn.execute(stmt)
+                except sqlite3.OperationalError:
+                    pass
 
     @staticmethod
     def compute_file_hash(video_path: str) -> str:
@@ -85,10 +95,13 @@ class PublishingQueue:
         source_video_id: str = "",
         content_pillar: str = "",
         presentation_format: str = "",
+        content_origin: str = "REGULAR",
+        campaign_id: str = "",
         initial_state: str = "GENERATED",
         max_retries: int = 4,
     ) -> Dict[str, Any]:
         """Creates a persistent publishing job (deduplicating active jobs by file_hash)."""
+        origin = content_origin if content_origin in ("REGULAR", "VYRO_CAMPAIGN", "OTHER") else "REGULAR"
         fhash = self.compute_file_hash(video_path)
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
@@ -113,8 +126,8 @@ class PublishingQueue:
                 INSERT INTO publishing_jobs (
                     job_id, video_path, title, description, engagement_comment,
                     source_video_id, file_hash, content_pillar, presentation_format,
-                    state, max_retries, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    content_origin, campaign_id, state, max_retries, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     job_id,
@@ -126,6 +139,8 @@ class PublishingQueue:
                     fhash,
                     content_pillar or "",
                     presentation_format or "",
+                    origin,
+                    campaign_id or "",
                     initial_state,
                     int(max_retries),
                     now,
@@ -384,7 +399,7 @@ class PublishingQueue:
             now_iso = datetime.now(timezone.utc).isoformat()
             updated = self.transition(job_id, "PUBLISHED", verified_at=now_iso, last_error="")
             yt.increment_today_upload_count()
-            if delete_after_verify:
+            if delete_after_verify and job.get("content_origin", "REGULAR") != "VYRO_CAMPAIGN":
                 self._safe_delete_local_file(job["video_path"])
             return {"status": "published", "job": updated, "verification": ver}
         if ver.get("processing"):
@@ -405,3 +420,39 @@ class PublishingQueue:
                 logger.info(f"[PublishingQueue] Verified PUBLISHED; cleaned up local file {p.name}.")
         except Exception as err:
             logger.warning(f"[PublishingQueue] Could not delete verified file {video_path}: {err}")
+
+    def get_calendar_stats(self) -> Dict[str, Any]:
+        """Returns shared-channel daily/weekly upload counts, Vyro share, and spacing."""
+        now_dt = datetime.now(timezone.utc)
+        today_prefix = now_dt.strftime("%Y-%m-%d")
+        week_cutoff = (now_dt - timedelta(days=7)).isoformat()
+        with self._connect() as conn:
+            today_total = conn.execute(
+                "SELECT COUNT(*) AS c FROM publishing_jobs WHERE state = 'PUBLISHED' AND verified_at LIKE ?",
+                (f"{today_prefix}%",),
+            ).fetchone()["c"]
+            today_vyro = conn.execute(
+                "SELECT COUNT(*) AS c FROM publishing_jobs WHERE state = 'PUBLISHED' AND content_origin = 'VYRO_CAMPAIGN' AND verified_at LIKE ?",
+                (f"{today_prefix}%",),
+            ).fetchone()["c"]
+            week_total = conn.execute(
+                "SELECT COUNT(*) AS c FROM publishing_jobs WHERE state = 'PUBLISHED' AND verified_at >= ?",
+                (week_cutoff,),
+            ).fetchone()["c"]
+            last_row = conn.execute(
+                "SELECT verified_at FROM publishing_jobs WHERE state = 'PUBLISHED' ORDER BY verified_at DESC LIMIT 1"
+            ).fetchone()
+        mins_since = None
+        if last_row and last_row["verified_at"]:
+            try:
+                last_dt = datetime.fromisoformat(last_row["verified_at"].replace("Z", "+00:00"))
+                mins_since = round((now_dt - last_dt).total_seconds() / 60.0, 1)
+            except ValueError:
+                pass
+        return {
+            "today_total": int(today_total),
+            "today_vyro": int(today_vyro),
+            "today_regular": int(today_total) - int(today_vyro),
+            "week_total": int(week_total),
+            "minutes_since_last_publish": mins_since,
+        }

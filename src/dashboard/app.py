@@ -1592,6 +1592,13 @@ def get_shared_discovery_status():
     }
 
 
+@app.get("/api/publishing/coordinator")
+def get_publishing_coordinator_status():
+    from src.core.publishing_coordinator import UnifiedPublishingCoordinator
+
+    return UnifiedPublishingCoordinator().get_dashboard_summary()
+
+
 @app.post("/api/vyro/campaigns/import")
 def import_vyro_campaigns(payload: Dict[str, Any]):
     from src.vyro.discovery import VyroCampaignDiscovery

@@ -121,11 +121,11 @@ class VyroComplianceEngine:
         if not cap_ok:
             blockers.append(f"Daily campaign posting cap reached ({posts_24h}/{cap} in 24h).")
 
-        # 9. Isolated account identity check
-        acct_ok = bool(acct_id) and acct_id.lower() != "akisidehustle@gmail.com"
+        # 9. Connected authorized account identity check (supports shared YouTube channel or dedicated Vyro account)
+        acct_ok = bool(acct_id)
         checks.append({"check": "account_identity", "passed": acct_ok, "detail": acct_id or "unassigned"})
         if not acct_ok:
-            blockers.append("No isolated authorized Vyro social account assigned.")
+            blockers.append("No authorized social account assigned for campaign publishing.")
 
         # 10. Source file preservation check
         preserved = bool(job.get("source_preserved_path")) or bool(job.get("clip_path") and Path(job["clip_path"]).exists())
