@@ -1,18 +1,22 @@
 <!DOCTYPE html>
 <html lang="en" class="dark scroll-smooth">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SideHustle — Autonomous Clipping Console</title>
 
-    <meta name="description" content="Local-first, zero-cloud-cost autonomous video clipping engine transforming long-form streams and podcasts into vertical shorts.">
+    <meta name="description"
+        content="Local-first, zero-cloud-cost autonomous video clipping engine transforming long-form streams and podcasts into vertical shorts.">
     <meta name="theme-color" content="#0A0A0A">
     <meta name="author" content="SideHustle">
     <link rel="icon" type="image/svg+xml" href="/favicon.ico">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -45,26 +49,31 @@
             --sh-radius-md: 6px;
             --sh-radius-lg: 8px;
         }
+
         html {
             scroll-padding-top: 5.5rem;
             background-color: var(--sh-bg);
             color: var(--sh-text);
         }
+
         body {
             background-color: var(--sh-bg);
             color: var(--sh-text);
         }
+
         .sh-card {
             background-color: var(--sh-surface);
             border: 1px solid var(--sh-border);
             border-radius: var(--sh-radius-lg);
         }
+
         .sh-tile {
             background-color: var(--sh-bg);
             border: 1px solid var(--sh-border);
             border-radius: var(--sh-radius-md);
             padding: 0.75rem;
         }
+
         .sh-btn {
             display: inline-flex;
             align-items: center;
@@ -78,56 +87,104 @@
             transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
             cursor: pointer;
         }
-        .sh-btn:disabled { opacity: 0.5; pointer-events: none; }
+
+        .sh-btn:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
         .sh-btn-secondary {
             background-color: var(--sh-elevated);
             border: 1px solid var(--sh-border);
             color: var(--sh-text);
         }
-        .sh-btn-secondary:hover { border-color: var(--sh-border-strong); }
+
+        .sh-btn-secondary:hover {
+            border-color: var(--sh-border-strong);
+        }
+
         .sh-btn-primary {
             background-color: var(--sh-accent);
             border: 1px solid var(--sh-accent);
             color: #FFFFFF;
             font-weight: 500;
         }
-        .sh-btn-primary:hover { background-color: var(--sh-accent-hover); border-color: var(--sh-accent-hover); }
+
+        .sh-btn-primary:hover {
+            background-color: var(--sh-accent-hover);
+            border-color: var(--sh-accent-hover);
+        }
+
         .sh-nav-link {
             padding: 0.375rem 0.625rem;
             border-radius: var(--sh-radius-md);
             color: var(--sh-text-muted);
             transition: background-color 150ms ease-out, color 150ms ease-out;
         }
-        .sh-nav-link:hover { color: var(--sh-text); background-color: var(--sh-elevated); }
+
+        .sh-nav-link:hover {
+            color: var(--sh-text);
+            background-color: var(--sh-elevated);
+        }
+
         .sh-nav-link.is-active {
             color: var(--sh-text);
             background-color: var(--sh-elevated);
             border: 1px solid var(--sh-border);
         }
+
         .tabular-nums {
             font-variant-numeric: tabular-nums;
         }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: var(--sh-bg); }
-        ::-webkit-scrollbar-thumb { background: var(--sh-border); border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: var(--sh-border-strong); }
 
-        a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--sh-bg);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--sh-border);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--sh-border-strong);
+        }
+
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible {
             outline: 2px solid var(--sh-accent);
             outline-offset: 2px;
         }
 
         @keyframes skel-pulse {
-            0%, 100% { opacity: 0.45; }
-            50% { opacity: 0.85; }
+
+            0%,
+            100% {
+                opacity: 0.45;
+            }
+
+            50% {
+                opacity: 0.85;
+            }
         }
+
         .skeleton {
             background-color: #1A1A1A;
             animation: skel-pulse 1.5s ease-in-out infinite;
         }
 
         @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after {
+
+            *,
+            *::before,
+            *::after {
                 animation-duration: 0.01ms !important;
                 animation-iteration-count: 1 !important;
                 transition-duration: 0.01ms !important;
@@ -136,9 +193,12 @@
         }
     </style>
 </head>
-<body class="bg-[#0A0A0A] text-[#EDEDED] font-sans min-h-screen flex flex-col antialiased selection:bg-[#2563EB] selection:text-white">
 
-    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#2563EB] focus:text-white focus:font-medium focus:rounded-[6px]">
+<body
+    class="bg-[#0A0A0A] text-[#EDEDED] font-sans min-h-screen flex flex-col antialiased selection:bg-[#2563EB] selection:text-white">
+
+    <a href="#main-content"
+        class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#2563EB] focus:text-white focus:font-medium focus:rounded-[6px]">
         Skip to main content
     </a>
 
@@ -146,16 +206,22 @@
     <header class="border-b border-[#262626] bg-[#0A0A0A] sticky top-0 z-40">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
             <a href="/" class="flex items-center gap-3 flex-shrink-0 rounded-[6px]" aria-label="SideHustle Home">
-                <div class="w-8 h-8 rounded-[6px] bg-[#171717] border border-[#262626] flex items-center justify-center text-[#EDEDED] flex-shrink-0" aria-hidden="true">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                <div class="w-8 h-8 rounded-[6px] bg-[#171717] border border-[#262626] flex items-center justify-center text-[#EDEDED] flex-shrink-0"
+                    aria-hidden="true">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
                 </div>
                 <div class="flex items-center gap-2 whitespace-nowrap">
                     <span class="font-semibold text-sm tracking-[-0.02em] text-[#EDEDED]">SIDEHUSTLE</span>
-                    <span class="text-[11px] font-mono px-1.5 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626]">v1.0</span>
+                    <span
+                        class="text-[11px] font-mono px-1.5 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626]">v1.0</span>
                 </div>
             </a>
 
-            <nav class="hidden lg:flex items-center gap-0.5 text-xs font-medium whitespace-nowrap" aria-label="Primary Navigation">
+            <nav class="hidden lg:flex items-center gap-0.5 text-xs font-medium whitespace-nowrap"
+                aria-label="Primary Navigation">
                 <a href="#sidehustle-core-section" class="sh-nav-link is-active">Core</a>
                 <a href="#insights-section" class="sh-nav-link">Insights</a>
                 <a href="#studio-section" class="sh-nav-link">Studio</a>
@@ -166,30 +232,40 @@
             </nav>
 
             <div class="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-                <div class="hidden xl:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono" title="NVIDIA RTX 3050 CUDA Float16">
+                <div class="hidden xl:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono"
+                    title="NVIDIA RTX 3050 CUDA Float16">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#EDEDED]" aria-hidden="true"></span>
                     <span class="text-[#737373]">GPU</span>
                     <span class="text-[#EDEDED] font-medium">RTX 3050</span>
                 </div>
 
-                <div id="gemini-badge" class="hidden sm:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono" role="status">
+                <div id="gemini-badge"
+                    class="hidden sm:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono"
+                    role="status">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#525252]" aria-hidden="true"></span>
                     <span class="text-[#A1A1AA]">Gemini: Checking</span>
                 </div>
 
-                <div id="youtube-badge" class="flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono tabular-nums" role="status">
+                <div id="youtube-badge"
+                    class="flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono tabular-nums"
+                    role="status">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#525252]" aria-hidden="true"></span>
                     <span class="text-[#A1A1AA]">YouTube: Checking</span>
                 </div>
 
-                <button id="mobile-menu-btn" type="button" onclick="toggleMobileDrawer()" class="lg:hidden p-2 rounded-[6px] bg-[#111111] border border-[#262626] text-[#A1A1AA] hover:text-[#EDEDED] hover:border-[#404040] transition-colors duration-150 ease-out" aria-label="Toggle navigation drawer" aria-expanded="false" aria-controls="mobile-drawer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                <button id="mobile-menu-btn" type="button" onclick="toggleMobileDrawer()"
+                    class="lg:hidden p-2 rounded-[6px] bg-[#111111] border border-[#262626] text-[#A1A1AA] hover:text-[#EDEDED] hover:border-[#404040] transition-colors duration-150 ease-out"
+                    aria-label="Toggle navigation drawer" aria-expanded="false" aria-controls="mobile-drawer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
                 </button>
             </div>
         </div>
 
         <!-- Mobile Drawer -->
-        <div id="mobile-drawer" class="hidden lg:hidden border-t border-[#262626] bg-[#111111] px-4 py-4 space-y-4" role="region" aria-label="Mobile Navigation">
+        <div id="mobile-drawer" class="hidden lg:hidden border-t border-[#262626] bg-[#111111] px-4 py-4 space-y-4"
+            role="region" aria-label="Mobile Navigation">
             <div class="grid grid-cols-2 gap-2 text-xs font-mono">
                 <div class="p-3 rounded-[6px] bg-[#171717] border border-[#262626]">
                     <span class="text-[#737373] block text-[10px]">HARDWARE</span>
@@ -209,25 +285,39 @@
                 </div>
             </div>
             <div class="flex flex-col gap-1 pt-2 border-t border-[#262626] text-xs font-medium">
-                <a href="#insights-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Insights &amp; Autopilot</a>
-                <a href="#studio-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Clipping Studio</a>
-                <a href="#stepper-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Pipeline Status</a>
-                <a href="#gallery-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Output Gallery</a>
-                <a href="#logs-section" onclick="toggleMobileDrawer()" class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Runtime Logs</a>
+                <a href="#insights-section" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Insights
+                    &amp; Autopilot</a>
+                <a href="#studio-section" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Clipping
+                    Studio</a>
+                <a href="#stepper-section" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Pipeline
+                    Status</a>
+                <a href="#gallery-section" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Output
+                    Gallery</a>
+                <a href="#logs-section" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Runtime
+                    Logs</a>
             </div>
         </div>
     </header>
 
     <!-- Toast Container -->
-    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true"></div>
+    <div id="toast-container"
+        class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none" aria-live="polite"
+        aria-atomic="true"></div>
 
     <!-- Main Container -->
     <main id="main-content" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-6">
 
         <!-- Unified System Telemetry Strip (Replaces 4 symmetrical floating cards) -->
-        <section aria-label="System Telemetry" class="bg-[#111111] border border-[#262626] rounded-[8px] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#262626]">
+        <section aria-label="System Telemetry"
+            class="bg-[#111111] border border-[#262626] rounded-[8px] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#262626]">
             <div class="p-4">
-                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Local Acceleration</span>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Local
+                    Acceleration</span>
                 <div class="mt-1 flex items-baseline gap-2 tabular-nums">
                     <span class="text-base font-semibold text-[#EDEDED]">CUDA fp16</span>
                     <span class="text-xs font-mono text-[#A1A1AA]">RTX 3050</span>
@@ -236,7 +326,8 @@
             </div>
 
             <div class="p-4">
-                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Session Isolation</span>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Session
+                    Isolation</span>
                 <div class="mt-1 flex items-baseline gap-2 overflow-hidden">
                     <span class="text-base font-mono font-semibold text-[#EDEDED] truncate">./chrome_profile</span>
                 </div>
@@ -249,16 +340,19 @@
                     <span id="disk-free-val" class="text-base font-semibold text-[#EDEDED]">-- GB</span>
                     <span class="text-xs font-mono text-[#A1A1AA]">Free</span>
                 </div>
-                <span id="temp-size-val" class="text-[11px] text-[#737373] mt-1 block tabular-nums">Temp cache: 0.0 MB</span>
+                <span id="temp-size-val" class="text-[11px] text-[#737373] mt-1 block tabular-nums">Temp cache: 0.0
+                    MB</span>
             </div>
 
             <div class="p-4">
-                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Shorts Produced</span>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Shorts
+                    Produced</span>
                 <div class="mt-1 flex items-baseline gap-2 tabular-nums">
                     <span id="total-shorts-badge" class="text-base font-semibold text-[#EDEDED]">0</span>
                     <span class="text-xs font-mono text-[#A1A1AA]">9:16 Vertical</span>
                 </div>
-                <span id="shorts-status-subtext" class="text-[11px] text-[#737373] mt-1 block tabular-nums">Syncing upload telemetry...</span>
+                <span id="shorts-status-subtext" class="text-[11px] text-[#737373] mt-1 block tabular-nums">Syncing
+                    upload telemetry...</span>
             </div>
         </section>
 
@@ -267,72 +361,103 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#262626]">
                 <div class="space-y-1">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">SideHustle Core Runtime</h2>
-                        <span id="core-mode-pill" class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#EDEDED] border border-[#262626] tabular-nums">ECO</span>
+                        <h2 class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">SideHustle Core Runtime
+                        </h2>
+                        <span id="core-mode-pill"
+                            class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#EDEDED] border border-[#262626] tabular-nums">ECO</span>
                     </div>
-                    <p id="core-meta-line" class="text-xs text-[#A1A1AA] font-mono tabular-nums">Loading hardware, Ollama, and task queue state...</p>
+                    <p id="core-meta-line" class="text-xs text-[#A1A1AA] font-mono tabular-nums">Loading hardware,
+                        Ollama, and task queue state...</p>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
-                    <button type="button" onclick="setCoreMode('eco')" id="btn-mode-eco" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Eco</button>
-                    <button type="button" onclick="setCoreMode('balanced')" id="btn-mode-balanced" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Balanced</button>
-                    <button type="button" onclick="setCoreMode('performance')" id="btn-mode-performance" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Performance</button>
-                    <button type="button" onclick="triggerCoreBackup()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup DB</button>
-                    <button type="button" onclick="exportLearningDataset()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Export CSV</button>
-                    <button type="button" onclick="toggleCoreEmergencyStop()" id="btn-core-estop" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out">Emergency Stop</button>
+                    <button type="button" onclick="setCoreMode('eco')" id="btn-mode-eco"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Eco</button>
+                    <button type="button" onclick="setCoreMode('balanced')" id="btn-mode-balanced"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Balanced</button>
+                    <button type="button" onclick="setCoreMode('performance')" id="btn-mode-performance"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Performance</button>
+                    <button type="button" onclick="triggerCoreBackup()"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup
+                        DB</button>
+                    <button type="button" onclick="exportLearningDataset()"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Export
+                        CSV</button>
+                    <button type="button" onclick="toggleCoreEmergencyStop()" id="btn-core-estop"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out">Emergency
+                        Stop</button>
                 </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-6 gap-3">
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">System RAM Free</div>
-                    <div id="core-ram-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-ram-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--
+                    </div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">RTX 3050 VRAM</div>
-                    <div id="core-vram-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-vram-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">
+                        --</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Local Models (Ollama)</div>
-                    <div id="core-ollama-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-ollama-val"
+                        class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Pending Tasks</div>
-                    <div id="core-tasks-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-tasks-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">
+                        --</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Learning Stage 2</div>
-                    <div id="core-learning-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-learning-val"
+                        class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Last Backup</div>
-                    <div id="core-backup-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="core-backup-val"
+                        class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Daily Mission</div>
-                    <div id="mission-action-val" class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 truncate">--</div>
+                    <div id="mission-action-val"
+                        class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 truncate">--</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Verified Published Today</div>
-                    <div id="mission-published-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="mission-published-val"
+                        class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">Publish Queue / Failed</div>
-                    <div id="mission-queue-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                    <div id="mission-queue-val"
+                        class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
                     <div class="text-[11px] text-[#737373]">CPU &amp; Tiers (L / M / H)</div>
-                    <div id="mission-tiers-val" class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1">--</div>
+                    <div id="mission-tiers-val"
+                        class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1">--</div>
                 </div>
             </div>
-            <div id="mission-reason-line" class="text-[11px] font-mono text-[#A1A1AA] tabular-nums">Mission controller standing by...</div>
-            <div id="ypp-progress-line" class="text-[11px] font-mono text-[#737373] tabular-nums">YPP Eligibility &amp; Growth Analyzer: loading...</div>
+            <div id="mission-reason-line" class="text-[11px] font-mono text-[#A1A1AA] tabular-nums">Mission controller
+                standing by...</div>
+            <div id="ypp-progress-line" class="text-[11px] font-mono text-[#737373] tabular-nums">YPP Eligibility &amp;
+                Growth Analyzer: loading...</div>
             <div class="flex flex-col sm:flex-row gap-2">
-                <input id="core-goal-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();runCoreGoal();}" placeholder="Give SideHustle Core a goal (e.g., Check GPU usage, Backup databases, or Run YouTube insights)..." class="flex-1 bg-[#0A0A0A] border border-[#262626] focus:border-[#2563EB] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#737373] outline-none">
-                <button type="button" id="btn-run-goal" onclick="runCoreGoal()" class="sh-btn sh-btn-primary shrink-0">Run Goal</button>
+                <input id="core-goal-input" type="text"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();runCoreGoal();}"
+                    placeholder="Give SideHustle Core a goal (e.g., Check GPU usage, Backup databases, or Run YouTube insights)..."
+                    class="flex-1 bg-[#0A0A0A] border border-[#262626] focus:border-[#2563EB] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#737373] outline-none">
+                <button type="button" id="btn-run-goal" onclick="runCoreGoal()"
+                    class="sh-btn sh-btn-primary shrink-0">Run Goal</button>
             </div>
-            <div id="core-goal-output" class="hidden bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3 text-xs font-mono text-[#A1A1AA] whitespace-pre-wrap"></div>
-            <div id="core-workspaces-line" class="text-[11px] font-mono text-[#737373] tabular-nums">Workspaces: loading...</div>
+            <div id="core-goal-output"
+                class="hidden bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3 text-xs font-mono text-[#A1A1AA] whitespace-pre-wrap">
+            </div>
+            <div id="core-workspaces-line" class="text-[11px] font-mono text-[#737373] tabular-nums">Workspaces:
+                loading...</div>
         </section>
 
         <!-- Channel Intelligence & Autopilot Strategist -->
@@ -340,28 +465,45 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#262626]">
                 <div class="space-y-1">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Channel Intelligence &amp; Autopilot</h2>
-                        <span id="autopilot-status-pill" class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626] tabular-nums">CHECKING</span>
+                        <h2 class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Channel Intelligence &amp;
+                            Autopilot</h2>
+                        <span id="autopilot-status-pill"
+                            class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626] tabular-nums">CHECKING</span>
                     </div>
-                    <p id="insights-channel-meta" class="text-xs text-[#A1A1AA] font-mono tabular-nums">Loading YouTube channel metrics...</p>
+                    <p id="insights-channel-meta" class="text-xs text-[#A1A1AA] font-mono tabular-nums">Loading YouTube
+                        channel metrics...</p>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
-                    <label class="flex items-center gap-2 text-xs text-[#EDEDED] bg-[#171717] border border-[#262626] hover:border-[#404040] px-3 py-1.5 rounded-[6px] cursor-pointer transition-colors duration-150 ease-out">
-                        <input id="autopilot-toggle" type="checkbox" checked onchange="toggleAutopilot(this.checked)" class="accent-[#2563EB] rounded-[4px]">
+                    <label
+                        class="flex items-center gap-2 text-xs text-[#EDEDED] bg-[#171717] border border-[#262626] hover:border-[#404040] px-3 py-1.5 rounded-[6px] cursor-pointer transition-colors duration-150 ease-out">
+                        <input id="autopilot-toggle" type="checkbox" checked onchange="toggleAutopilot(this.checked)"
+                            class="accent-[#2563EB] rounded-[4px]">
                         <span class="font-medium">Auto-Start</span>
                     </label>
-                    <select id="autopilot-daily-target" onchange="updateDailyTarget(this.value)" class="bg-[#171717] border border-[#262626] hover:border-[#404040] text-xs text-[#EDEDED] rounded-[6px] px-3 py-1.5 font-mono tabular-nums transition-colors duration-150 ease-out">
+                    <select id="autopilot-daily-target" onchange="updateDailyTarget(this.value)"
+                        class="bg-[#171717] border border-[#262626] hover:border-[#404040] text-xs text-[#EDEDED] rounded-[6px] px-3 py-1.5 font-mono tabular-nums transition-colors duration-150 ease-out">
                         <option value="3">Goal: 3/day</option>
                         <option value="5">Goal: 5/day</option>
                     </select>
-                    <button type="button" id="reauth-yt-btn" onclick="reauthYouTube()" class="hidden px-3 py-1.5 rounded-[6px] bg-[#171717] border border-[#2563EB] hover:bg-[#1F1F1F] text-xs text-[#EDEDED] font-medium transition-colors duration-150 ease-out cursor-pointer">Re-Auth YouTube</button>
-                    <button type="button" onclick="refreshChannelInsights()" class="px-3 py-1.5 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] hover:bg-[#1F1F1F] text-xs text-[#EDEDED] font-medium flex items-center gap-1.5 transition-colors duration-150 ease-out cursor-pointer">
-                        <svg class="w-4 h-4 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <button type="button" id="reauth-yt-btn" onclick="reauthYouTube()"
+                        class="hidden px-3 py-1.5 rounded-[6px] bg-[#171717] border border-[#2563EB] hover:bg-[#1F1F1F] text-xs text-[#EDEDED] font-medium transition-colors duration-150 ease-out cursor-pointer">Re-Auth
+                        YouTube</button>
+                    <button type="button" onclick="refreshChannelInsights()"
+                        class="px-3 py-1.5 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] hover:bg-[#1F1F1F] text-xs text-[#EDEDED] font-medium flex items-center gap-1.5 transition-colors duration-150 ease-out cursor-pointer">
+                        <svg class="w-4 h-4 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="1.5"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
                         <span>Refresh</span>
                     </button>
-                    <button type="button" onclick="runAutopilotNow()" class="px-3.5 py-1.5 rounded-[6px] bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-xs font-medium flex items-center gap-1.5 transition-all duration-150 ease-out cursor-pointer">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
+                    <button type="button" onclick="runAutopilotNow()"
+                        class="px-3.5 py-1.5 rounded-[6px] bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-xs font-medium flex items-center gap-1.5 transition-all duration-150 ease-out cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                        </svg>
                         <span>Auto-Suggest &amp; Run</span>
                     </button>
                 </div>
@@ -370,7 +512,8 @@
             <!-- Asymmetric Split: Compact Table (5 cols) + Suggested Queries List (7 cols) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div class="lg:col-span-5 bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-4">
-                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373] mb-3">Niche Performance</div>
+                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373] mb-3">Niche Performance
+                    </div>
                     <div id="insights-niche-list" class="space-y-2">
                         <div class="h-8 rounded-[4px] skeleton"></div>
                         <div class="h-8 rounded-[4px] skeleton"></div>
@@ -378,7 +521,8 @@
                 </div>
 
                 <div class="lg:col-span-7 bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-4">
-                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373] mb-3">Recommended All-Rounder Queries</div>
+                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373] mb-3">Recommended
+                        All-Rounder Queries</div>
                     <div id="insights-suggestions-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div class="h-16 rounded-[4px] skeleton"></div>
                         <div class="h-16 rounded-[4px] skeleton"></div>
@@ -391,47 +535,66 @@
             <!-- Growth Intelligence Panel -->
             <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-4 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373]">Balanced Growth Intelligence (v2)</div>
-                    <span id="gi-estimate-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626] tabular-nums">Loading...</span>
+                    <div class="text-[11px] font-medium uppercase tracking-wider text-[#737373]">Balanced Growth
+                        Intelligence (v2)</div>
+                    <span id="gi-estimate-badge"
+                        class="text-[11px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] text-[#A1A1AA] border border-[#262626] tabular-nums">Loading...</span>
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div class="bg-[#111111] border border-[#262626] rounded-[6px] p-3">
                         <div class="text-[11px] text-[#737373]">Growth Score v2</div>
-                        <div id="gi-v2-score" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                        <div id="gi-v2-score"
+                            class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                     </div>
                     <div class="bg-[#111111] border border-[#262626] rounded-[6px] p-3">
                         <div class="text-[11px] text-[#737373]">Audience Fit</div>
-                        <div id="gi-aud-score" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                        <div id="gi-aud-score"
+                            class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                     </div>
                     <div class="bg-[#111111] border border-[#262626] rounded-[6px] p-3">
                         <div class="text-[11px] text-[#737373]">Subscriber Potential</div>
-                        <div id="gi-sub-score" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                        <div id="gi-sub-score"
+                            class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                     </div>
                     <div class="bg-[#111111] border border-[#262626] rounded-[6px] p-3">
                         <div class="text-[11px] text-[#737373]">Originality Score</div>
-                        <div id="gi-orig-score" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                        <div id="gi-orig-score"
+                            class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                     </div>
                     <div class="bg-[#111111] border border-[#262626] rounded-[6px] p-3">
                         <div class="text-[11px] text-[#737373]">Subs / 1K Views</div>
-                        <div id="gi-subs-1k" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                        <div id="gi-subs-1k" class="text-lg font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">
+                            --</div>
                     </div>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                     <div class="lg:col-span-6 space-y-2">
-                        <div class="flex items-center justify-between text-xs bg-[#111111] border border-[#262626] rounded-[6px] px-3 py-2">
+                        <div
+                            class="flex items-center justify-between text-xs bg-[#111111] border border-[#262626] rounded-[6px] px-3 py-2">
                             <span class="text-[#737373]">Best Content Pillar</span>
                             <span id="gi-best-pillar" class="font-mono text-[#EDEDED] tabular-nums">--</span>
                         </div>
-                        <div class="flex items-center justify-between text-xs bg-[#111111] border border-[#262626] rounded-[6px] px-3 py-2">
+                        <div
+                            class="flex items-center justify-between text-xs bg-[#111111] border border-[#262626] rounded-[6px] px-3 py-2">
                             <span class="text-[#737373]">Best Hook Type</span>
                             <span id="gi-best-hook" class="font-mono text-[#EDEDED] tabular-nums">--</span>
                         </div>
-                        <div id="gi-windows" class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3 font-mono tabular-nums">24h / 7d / 28d comparison loading...</div>
-                        <div id="gi-highview-lowsub" class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">No high-view / low-conversion alerts yet.</div>
+                        <div id="gi-windows"
+                            class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3 font-mono tabular-nums">
+                            24h / 7d / 28d comparison loading...</div>
+                        <div id="gi-highview-lowsub"
+                            class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">No
+                            high-view / low-conversion alerts yet.</div>
                     </div>
                     <div class="lg:col-span-6 space-y-2">
-                        <div id="gi-pred-actual" class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">Predicted vs actual performance will populate once evaluated clips link to live snapshots.</div>
-                        <div id="gi-returning-series" class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">Returning-viewer performance &amp; suggested follow-up series will appear after analytics snapshots sync.</div>
+                        <div id="gi-pred-actual"
+                            class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">
+                            Predicted vs actual performance will populate once evaluated clips link to live snapshots.
+                        </div>
+                        <div id="gi-returning-series"
+                            class="text-xs text-[#A1A1AA] bg-[#111111] border border-[#262626] rounded-[6px] p-3">
+                            Returning-viewer performance &amp; suggested follow-up series will appear after analytics
+                            snapshots sync.</div>
                     </div>
                 </div>
             </div>
@@ -441,297 +604,383 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
             <!-- LEFT: Studio Configuration (5 cols) -->
-            <section id="studio-section" aria-labelledby="studio-heading" class="lg:col-span-5 bg-[#111111] border border-[#262626] rounded-[8px] p-6 flex flex-col justify-between space-y-5">
+            <section id="studio-section" aria-labelledby="studio-heading"
+                class="lg:col-span-5 bg-[#111111] border border-[#262626] rounded-[8px] p-6 flex flex-col justify-between space-y-5">
                 <div class="space-y-5">
-                <div class="flex items-center justify-between border-b border-[#262626] pb-4">
+                    <div class="flex items-center justify-between border-b border-[#262626] pb-4">
+                        <div>
+                            <h2 id="studio-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">
+                                Target &amp; Niche Studio</h2>
+                            <p class="text-xs text-[#A1A1AA] mt-0.5">Configure source query, quality threshold, and
+                                publishing mode</p>
+                        </div>
+                    </div>
+
+                    <!-- Presets -->
                     <div>
-                        <h2 id="studio-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Target &amp; Niche Studio</h2>
-                        <p class="text-xs text-[#A1A1AA] mt-0.5">Configure source query, quality threshold, and publishing mode</p>
-                    </div>
-                </div>
-
-                <!-- Presets -->
-                <div>
-                    <label class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block mb-2">Source Presets</label>
-                    <div class="grid grid-cols-2 gap-2" role="group" aria-label="Target niche presets">
-                        <button type="button" onclick="setPreset('GTA 5 RP funny moments stream', this)" class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
-                            <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
-                            <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] truncate">GTA 5 RP &amp; Chaos</div>
-                                <div class="text-[11px] text-[#737373] truncate">RP fails &amp; stunts</div>
-                            </div>
-                        </button>
-                        <button type="button" onclick="setPreset('IShowSpeed funniest stream gaming moments', this)" class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
-                            <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                            <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] truncate">English Gaming</div>
-                                <div class="text-[11px] text-[#737373] truncate">Speed / Kai / CaseOh</div>
-                            </div>
-                        </button>
-                        <button type="button" onclick="setPreset('Gamerfleet funny GTA stream highlights', this)" class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
-                            <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/></svg>
-                            <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] truncate">Hindi Gaming</div>
-                                <div class="text-[11px] text-[#737373] truncate">Fleet / Mortal / Scout</div>
-                            </div>
-                        </button>
-                        <button type="button" onclick="setPreset('Joe Rogan best podcast shocking moments', this)" class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
-                            <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
-                            <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] truncate">Podcasts &amp; Debates</div>
-                                <div class="text-[11px] text-[#737373] truncate">Caption hooks + cadence</div>
-                            </div>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Resumable Session Banner -->
-                <div id="resume-banner" class="hidden p-4 bg-[#171717] border border-[#2563EB] rounded-[6px] space-y-3">
-                    <div class="flex items-start gap-3 min-w-0">
-                        <svg class="w-4 h-4 text-[#2563EB] flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                        <div class="space-y-1 min-w-0 flex-1">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-xs font-semibold text-[#EDEDED]">Paused Task Available</span>
-                                <span id="checkpoint-badge" class="font-mono text-[11px] text-[#EDEDED] bg-[#111111] px-2 py-0.5 rounded-[4px] border border-[#262626] tabular-nums">Stream #1</span>
-                                <span id="checkpoint-step" class="text-[11px] font-mono text-[#A1A1AA]">Ready to Resume</span>
-                            </div>
-                            <div id="checkpoint-next-info" class="text-xs text-[#A1A1AA] truncate">
-                                Target: <span id="checkpoint-query" class="text-[#EDEDED] font-medium">GTA 5 RP funny moments</span>
-                            </div>
-                            <p id="checkpoint-details" class="text-[11px] text-[#737373] font-mono truncate w-full">Stream #1: Candidate Stream</p>
+                        <label class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block mb-2">Source
+                            Presets</label>
+                        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Target niche presets">
+                            <button type="button" onclick="setPreset('GTA 5 RP funny moments stream', this)"
+                                class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
+                                <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor"
+                                    stroke-width="1.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
+                                </svg>
+                                <div class="min-w-0">
+                                    <div class="font-medium text-[#EDEDED] truncate">GTA 5 RP &amp; Chaos</div>
+                                    <div class="text-[11px] text-[#737373] truncate">RP fails &amp; stunts</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('IShowSpeed funniest stream gaming moments', this)"
+                                class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
+                                <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor"
+                                    stroke-width="1.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                </svg>
+                                <div class="min-w-0">
+                                    <div class="font-medium text-[#EDEDED] truncate">English Gaming</div>
+                                    <div class="text-[11px] text-[#737373] truncate">Speed / Kai / CaseOh</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('Gamerfleet funny GTA stream highlights', this)"
+                                class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
+                                <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor"
+                                    stroke-width="1.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                                </svg>
+                                <div class="min-w-0">
+                                    <div class="font-medium text-[#EDEDED] truncate">Hindi Gaming</div>
+                                    <div class="text-[11px] text-[#737373] truncate">Fleet / Mortal / Scout</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="setPreset('Joe Rogan best podcast shocking moments', this)"
+                                class="preset-btn text-left p-2.5 rounded-[6px] border border-[#262626] bg-[#171717] hover:border-[#404040] hover:bg-[#1F1F1F] transition-colors duration-150 ease-out text-xs flex items-center gap-2.5 cursor-pointer">
+                                <svg class="w-4 h-4 text-[#A1A1AA] flex-shrink-0" fill="none" stroke="currentColor"
+                                    stroke-width="1.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                </svg>
+                                <div class="min-w-0">
+                                    <div class="font-medium text-[#EDEDED] truncate">Podcasts &amp; Debates</div>
+                                    <div class="text-[11px] text-[#737373] truncate">Caption hooks + cadence</div>
+                                </div>
+                            </button>
                         </div>
                     </div>
-                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#262626]">
-                        <button type="button" onclick="resetCurrentSession()" class="py-1.5 px-3 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#111111] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out cursor-pointer">
-                            Discard Session
-                        </button>
-                        <button type="button" onclick="resumePipeline()" class="py-1.5 px-3.5 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
-                            <span>Resume Task</span>
-                        </button>
-                    </div>
-                </div>
 
-                <!-- Pipeline Form -->
-                <form id="clip-form" onsubmit="event.preventDefault(); triggerPipeline();" class="space-y-4">
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label for="target-query" class="text-xs font-medium text-[#EDEDED]">Target Query or YouTube URL</label>
-                            <span id="input-type-badge" class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] px-2 py-0.5 rounded-[4px] border border-[#262626]">Keyword Query</span>
+                    <!-- Resumable Session Banner -->
+                    <div id="resume-banner"
+                        class="hidden p-4 bg-[#171717] border border-[#2563EB] rounded-[6px] space-y-3">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <svg class="w-4 h-4 text-[#2563EB] flex-shrink-0 mt-0.5" fill="none" stroke="currentColor"
+                                stroke-width="1.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            <div class="space-y-1 min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-semibold text-[#EDEDED]">Paused Task Available</span>
+                                    <span id="checkpoint-badge"
+                                        class="font-mono text-[11px] text-[#EDEDED] bg-[#111111] px-2 py-0.5 rounded-[4px] border border-[#262626] tabular-nums">Stream
+                                        #1</span>
+                                    <span id="checkpoint-step" class="text-[11px] font-mono text-[#A1A1AA]">Ready to
+                                        Resume</span>
+                                </div>
+                                <div id="checkpoint-next-info" class="text-xs text-[#A1A1AA] truncate">
+                                    Target: <span id="checkpoint-query" class="text-[#EDEDED] font-medium">GTA 5 RP
+                                        funny moments</span>
+                                </div>
+                                <p id="checkpoint-details" class="text-[11px] text-[#737373] font-mono truncate w-full">
+                                    Stream #1: Candidate Stream</p>
+                            </div>
                         </div>
-                        <input
-                            id="target-query"
-                            type="text"
-                            required
-                            value="GTA 5 RP funny moments stream"
-                            placeholder="Enter search query or paste YouTube URL(s)"
-                            oninput="validateInputType(this.value)"
-                            class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2.5 text-xs text-[#EDEDED] placeholder-[#666666] font-mono transition-colors duration-150 ease-out"
-                            aria-describedby="target-query-hint"
-                        >
-                        <p id="target-query-hint" class="text-[11px] text-[#737373] mt-1.5">Accepts a YouTube URL, comma-separated URLs, or a topic keyword search.</p>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#262626]">
+                            <button type="button" onclick="resetCurrentSession()"
+                                class="py-1.5 px-3 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#111111] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out cursor-pointer">
+                                Discard Session
+                            </button>
+                            <button type="button" onclick="resumePipeline()"
+                                class="py-1.5 px-3.5 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                                </svg>
+                                <span>Resume Task</span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Pipeline Form -->
+                    <form id="clip-form" onsubmit="event.preventDefault(); triggerPipeline();" class="space-y-4">
                         <div>
-                            <label for="chunk-duration" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Stream Chunk Limit</label>
-                            <select id="chunk-duration" class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
-                                <option value="300">5 Minutes (~50MB)</option>
-                                <option value="600" selected>10 Minutes (Safe VRAM)</option>
-                                <option value="900">15 Minutes</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="subtitle-color" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Subtitle Highlight</label>
-                            <select id="subtitle-color" class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
-                                <option value="&H00FFFF&" selected>Yellow (Hormozi)</option>
-                                <option value="&H00FF00&">Green</option>
-                                <option value="&HFFFF00&">Cyan</option>
-                                <option value="&H0066FF&">Orange</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                            <label for="max-streams" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Streams</label>
-                            <select id="max-streams" class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
-                                <option value="1">1 Stream</option>
-                                <option value="3" selected>Top 3</option>
-                                <option value="5">Top 5</option>
-                                <option value="10">Top 10</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="target-clips" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Target Clips</label>
-                            <select id="target-clips" class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono tabular-nums transition-colors duration-150 ease-out">
-                                <option value="1" selected>1 Short</option>
-                                <option value="2">2 Shorts</option>
-                                <option value="3">3 Shorts</option>
-                                <option value="5">5 Shorts</option>
-                                <option value="10">10 Shorts</option>
-                                <option value="20">20 Shorts</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="min-virality" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Min Score</label>
-                            <select id="min-virality" class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono tabular-nums transition-colors duration-150 ease-out">
-                                <option value="60" selected>60+ / 100</option>
-                                <option value="70">70+ / 100</option>
-                                <option value="80">80+ / 100</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Unified Toggle Group -->
-                    <div class="bg-[#171717] rounded-[6px] border border-[#262626] divide-y divide-[#262626]">
-                        <div class="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <label for="relentless-goal-mode" class="text-xs font-medium text-[#EDEDED] block cursor-pointer">Relentless Loop</label>
-                                <p class="text-[11px] text-[#737373] truncate">Retry streams until exact clip target is met</p>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="target-query" class="text-xs font-medium text-[#EDEDED]">Target Query or
+                                    YouTube URL</label>
+                                <span id="input-type-badge"
+                                    class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] px-2 py-0.5 rounded-[4px] border border-[#262626]">Keyword
+                                    Query</span>
                             </div>
-                            <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                                <input type="checkbox" id="relentless-goal-mode" checked class="sr-only peer">
-                                <div class="w-9 h-5 bg-[#262626] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#EDEDED] after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]"></div>
-                            </label>
+                            <input id="target-query" type="text" required value="GTA 5 RP funny moments stream"
+                                placeholder="Enter search query or paste YouTube URL(s)"
+                                oninput="validateInputType(this.value)"
+                                class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2.5 text-xs text-[#EDEDED] placeholder-[#666666] font-mono transition-colors duration-150 ease-out"
+                                aria-describedby="target-query-hint">
+                            <p id="target-query-hint" class="text-[11px] text-[#737373] mt-1.5">Accepts a YouTube URL,
+                                comma-separated URLs, or a topic keyword search.</p>
                         </div>
-                    </div>
 
-                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
-                        <button
-                            id="run-btn"
-                            type="submit"
-                            class="flex-1 py-2.5 px-4 rounded-[6px] font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] transition-all duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-xs"
-                        >
-                            <span id="btn-icon" class="w-4 h-4 flex items-center justify-center" aria-hidden="true">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
-                            </span>
-                            <span id="btn-text">Run Clipping Pipeline</span>
-                        </button>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="chunk-duration"
+                                    class="text-xs font-medium text-[#EDEDED] block mb-1.5">Stream Chunk Limit</label>
+                                <select id="chunk-duration"
+                                    class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
+                                    <option value="300">5 Minutes (~50MB)</option>
+                                    <option value="600" selected>10 Minutes (Safe VRAM)</option>
+                                    <option value="900">15 Minutes</option>
+                                </select>
+                            </div>
 
-                        <button
-                            id="resume-btn"
-                            type="button"
-                            onclick="resumePipeline()"
-                            class="hidden py-2.5 px-4 rounded-[6px] font-medium text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer text-xs"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
-                            <span id="resume-btn-label">Resume</span>
-                        </button>
+                            <div>
+                                <label for="subtitle-color"
+                                    class="text-xs font-medium text-[#EDEDED] block mb-1.5">Subtitle Highlight</label>
+                                <select id="subtitle-color"
+                                    class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
+                                    <option value="&H00FFFF&" selected>Yellow (Hormozi)</option>
+                                    <option value="&H00FF00&">Green</option>
+                                    <option value="&HFFFF00&">Cyan</option>
+                                    <option value="&H0066FF&">Orange</option>
+                                </select>
+                            </div>
+                        </div>
 
-                        <button
-                            id="pause-btn"
-                            type="button"
-                            onclick="pausePipeline()"
-                            class="hidden py-2.5 px-3.5 rounded-[6px] font-medium text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                            aria-label="Pause running pipeline job"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5"/></svg>
-                            <span>Pause</span>
-                        </button>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label for="max-streams"
+                                    class="text-xs font-medium text-[#EDEDED] block mb-1.5">Streams</label>
+                                <select id="max-streams"
+                                    class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono transition-colors duration-150 ease-out">
+                                    <option value="1">1 Stream</option>
+                                    <option value="3" selected>Top 3</option>
+                                    <option value="5">Top 5</option>
+                                    <option value="10">Top 10</option>
+                                </select>
+                            </div>
 
-                        <button
-                            id="cancel-btn"
-                            type="button"
-                            onclick="cancelPipeline()"
-                            class="hidden py-2.5 px-3.5 rounded-[6px] font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                            aria-label="Cancel running pipeline job"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                            <span>Stop</span>
-                        </button>
-                    </div>
-                </form>
+                            <div>
+                                <label for="target-clips" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Target
+                                    Clips</label>
+                                <select id="target-clips"
+                                    class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono tabular-nums transition-colors duration-150 ease-out">
+                                    <option value="1" selected>1 Short</option>
+                                    <option value="2">2 Shorts</option>
+                                    <option value="3">3 Shorts</option>
+                                    <option value="5">5 Shorts</option>
+                                    <option value="10">10 Shorts</option>
+                                    <option value="20">20 Shorts</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="min-virality" class="text-xs font-medium text-[#EDEDED] block mb-1.5">Min
+                                    Score</label>
+                                <select id="min-virality"
+                                    class="w-full bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-2.5 py-2 text-xs text-[#EDEDED] font-mono tabular-nums transition-colors duration-150 ease-out">
+                                    <option value="60" selected>60+ / 100</option>
+                                    <option value="70">70+ / 100</option>
+                                    <option value="80">80+ / 100</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Unified Toggle Group -->
+                        <div class="bg-[#171717] rounded-[6px] border border-[#262626] divide-y divide-[#262626]">
+                            <div class="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <label for="relentless-goal-mode"
+                                        class="text-xs font-medium text-[#EDEDED] block cursor-pointer">Relentless
+                                        Loop</label>
+                                    <p class="text-[11px] text-[#737373] truncate">Retry streams until exact clip target
+                                        is met</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                                    <input type="checkbox" id="relentless-goal-mode" checked class="sr-only peer">
+                                    <div
+                                        class="w-9 h-5 bg-[#262626] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#EDEDED] after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]">
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
+                            <button id="run-btn" type="submit"
+                                class="flex-1 py-2.5 px-4 rounded-[6px] font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] transition-all duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-xs">
+                                <span id="btn-icon" class="w-4 h-4 flex items-center justify-center" aria-hidden="true">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                            d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                                    </svg>
+                                </span>
+                                <span id="btn-text">Run Clipping Pipeline</span>
+                            </button>
+
+                            <button id="resume-btn" type="button" onclick="resumePipeline()"
+                                class="hidden py-2.5 px-4 rounded-[6px] font-medium text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+                                </svg>
+                                <span id="resume-btn-label">Resume</span>
+                            </button>
+
+                            <button id="pause-btn" type="button" onclick="pausePipeline()"
+                                class="hidden py-2.5 px-3.5 rounded-[6px] font-medium text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                                aria-label="Pause running pipeline job">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
+                                </svg>
+                                <span>Pause</span>
+                            </button>
+
+                            <button id="cancel-btn" type="button" onclick="cancelPipeline()"
+                                class="hidden py-2.5 px-3.5 rounded-[6px] font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                                aria-label="Cancel running pipeline job">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                <span>Stop</span>
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </section>
 
             <!-- RIGHT: 6-Step Execution Stepper (7 cols) -->
-            <section id="stepper-section" aria-labelledby="stepper-heading" class="lg:col-span-7 bg-[#111111] border border-[#262626] rounded-[8px] p-6 flex flex-col gap-5">
+            <section id="stepper-section" aria-labelledby="stepper-heading"
+                class="lg:col-span-7 bg-[#111111] border border-[#262626] rounded-[8px] p-6 flex flex-col gap-5">
                 <div class="flex items-center justify-between border-b border-[#262626] pb-4">
                     <div>
-                        <h2 id="stepper-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Pipeline Execution</h2>
-                        <p class="text-xs text-[#A1A1AA] mt-0.5">Live stage telemetry for ingest, transcription, analysis, and render</p>
+                        <h2 id="stepper-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">
+                            Pipeline Execution</h2>
+                        <p class="text-xs text-[#A1A1AA] mt-0.5">Live stage telemetry for ingest, transcription,
+                            analysis, and render</p>
                     </div>
                     <div class="text-right">
                         <span class="text-[11px] text-[#737373] block uppercase font-mono">Elapsed</span>
-                        <span id="elapsed-counter" class="text-sm font-mono text-[#A1A1AA] font-medium tabular-nums" role="timer" aria-live="off">0.0s</span>
+                        <span id="elapsed-counter" class="text-sm font-mono text-[#A1A1AA] font-medium tabular-nums"
+                            role="timer" aria-live="off">0.0s</span>
                     </div>
                 </div>
 
                 <!-- Structured Stage List -->
-                <div class="flex-1 flex flex-col justify-between divide-y divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A]" role="list">
+                <div class="flex-1 flex flex-col justify-between divide-y divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A]"
+                    role="list">
                     <div id="step-1" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">1</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                1</div>
                             <div class="min-w-0">
                                 <div class="font-medium text-[#EDEDED] text-xs">Peak Discovery &amp; Ingest</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">Crowd heatmap, podcast caption hooks, or CPU audio scan</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">Crowd heatmap, podcast
+                                    caption hooks, or CPU audio scan</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
 
                     <div id="step-2" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">2</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                2</div>
                             <div class="min-w-0">
                                 <div class="font-medium text-[#EDEDED] text-xs">Local GPU Transcription</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">faster-whisper CUDA float16 word timestamps</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">faster-whisper CUDA float16
+                                    word timestamps</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
 
                     <div id="step-3" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">3</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                3</div>
                             <div class="min-w-0">
                                 <div class="font-medium text-[#EDEDED] text-xs">Highlight &amp; Retention Scoring</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">Gemini narrative scoring + empirical WPM/latency calibration</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">Gemini narrative scoring +
+                                    empirical WPM/latency calibration</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
 
                     <div id="step-4" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">4</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                4</div>
                             <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] text-xs">Animated Subtitles &amp; Hook Banner</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">Word-level .ass styling with 3.5s visual hook</div>
+                                <div class="font-medium text-[#EDEDED] text-xs">Animated Subtitles &amp; Hook Banner
+                                </div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">Word-level .ass styling with
+                                    3.5s visual hook</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
 
                     <div id="step-5" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">5</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                5</div>
                             <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] text-xs">9:16 Render &amp; Voiceover Mastering</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">FFmpeg crop, Chatterbox male narration (delayed clip), and audio ducking</div>
+                                <div class="font-medium text-[#EDEDED] text-xs">9:16 Render &amp; Voiceover Mastering
+                                </div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">FFmpeg crop, Chatterbox male
+                                    narration (delayed clip), and audio ducking</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
 
                     <div id="step-6" class="step-card flex items-center justify-between p-4" role="listitem">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">6</div>
+                            <div
+                                class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
+                                6</div>
                             <div class="min-w-0">
                                 <div class="font-medium text-[#EDEDED] text-xs">YouTube Shorts Scheduling</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">YouTube Data API v3 upload with staggered US peak slots</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">YouTube Data API v3 upload
+                                    with staggered US peak slots</div>
                             </div>
                         </div>
-                        <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
+                        <span
+                            class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
                     </div>
                 </div>
 
                 <!-- Engine Parameters Strip -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A] text-[11px] font-mono">
+                <div
+                    class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A] text-[11px] font-mono">
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">TRANSCRIPTION</span>
                         <span class="text-[#EDEDED]">Whisper small fp16</span>
@@ -753,7 +1002,8 @@
                 <!-- Status Readout -->
                 <div class="p-3 bg-[#0A0A0A] rounded-[6px] border border-[#262626] flex items-center gap-2.5">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#2563EB] flex-shrink-0" aria-hidden="true"></span>
-                    <div class="text-xs text-[#A1A1AA] font-mono truncate" id="pipeline-details" role="status" aria-live="polite">
+                    <div class="text-xs text-[#A1A1AA] font-mono truncate" id="pipeline-details" role="status"
+                        aria-live="polite">
                         System idle. Configure a target query or wait for Autopilot.
                     </div>
                 </div>
@@ -761,49 +1011,66 @@
         </div>
 
         <!-- Empirical Benchmarks Section (Compact bar + Data Table) -->
-        <section id="benchmark-section" aria-labelledby="benchmark-heading" class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
+        <section id="benchmark-section" aria-labelledby="benchmark-heading"
+            class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
                 <div>
                     <div class="flex items-center gap-2">
-                        <h2 id="benchmark-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Empirical Shorts Benchmarks</h2>
-                        <span id="benchmark-corpus-badge" class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] border border-[#262626] px-2 py-0.5 rounded-[4px] tabular-nums">Loading...</span>
+                        <h2 id="benchmark-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">
+                            Empirical Shorts Benchmarks</h2>
+                        <span id="benchmark-corpus-badge"
+                            class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] border border-[#262626] px-2 py-0.5 rounded-[4px] tabular-nums">Loading...</span>
                     </div>
-                    <p class="text-xs text-[#A1A1AA] mt-0.5">Contrastive speech metrics calibrated against high-view vs low-view YouTube Shorts.</p>
+                    <p class="text-xs text-[#A1A1AA] mt-0.5">Contrastive speech metrics calibrated against high-view vs
+                        low-view YouTube Shorts.</p>
                 </div>
 
                 <div class="flex items-center gap-3">
-                    <span id="calibration-status-indicator" class="text-[11px] text-[#737373] font-mono">Empirical Model Active</span>
-                    <button
-                        type="button"
-                        onclick="openCalibrateModal()"
-                        class="py-1.5 px-3 rounded-[6px] bg-[#171717] hover:bg-[#1F1F1F] text-[#EDEDED] font-medium text-xs flex items-center gap-1.5 border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out cursor-pointer"
-                    >
-                        <svg class="w-4 h-4 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                    <span id="calibration-status-indicator" class="text-[11px] text-[#737373] font-mono">Empirical Model
+                        Active</span>
+                    <button type="button" onclick="openCalibrateModal()"
+                        class="py-1.5 px-3 rounded-[6px] bg-[#171717] hover:bg-[#1F1F1F] text-[#EDEDED] font-medium text-xs flex items-center gap-1.5 border border-[#262626] hover:border-[#404040] transition-colors duration-150 ease-out cursor-pointer">
+                        <svg class="w-4 h-4 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="1.5"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                        </svg>
                         <span>Recalibrate</span>
                     </button>
                 </div>
             </div>
 
             <!-- Inline 4-Metric Strip -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A]">
+            <div
+                class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A]">
                 <div class="p-4">
-                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Target Pacing</span>
-                    <span id="bench-wpm" class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">-- WPM</span>
+                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Target
+                        Pacing</span>
+                    <span id="bench-wpm"
+                        class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">-- WPM</span>
                     <span class="text-[11px] text-[#737373] mt-0.5 block">Optimal retention cadence</span>
                 </div>
                 <div class="p-4">
-                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Hook Latency</span>
-                    <span id="bench-latency" class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">&lt; 0.35s</span>
+                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Hook
+                        Latency</span>
+                    <span id="bench-latency"
+                        class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">&lt;
+                        0.35s</span>
                     <span class="text-[11px] text-[#737373] mt-0.5 block">Max delay before first word</span>
                 </div>
                 <div class="p-4">
-                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">First-3s Density</span>
-                    <span id="bench-words" class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">6+ Words</span>
+                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">First-3s
+                        Density</span>
+                    <span id="bench-words"
+                        class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">6+ Words</span>
                     <span class="text-[11px] text-[#737373] mt-0.5 block">Opening narrative velocity</span>
                 </div>
                 <div class="p-4">
-                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Silence Ceiling</span>
-                    <span id="bench-pause" class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">&lt; 1.0s</span>
+                    <span class="text-[11px] font-medium text-[#737373] uppercase tracking-wider block">Silence
+                        Ceiling</span>
+                    <span id="bench-pause"
+                        class="text-base font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 block">&lt;
+                        1.0s</span>
                     <span class="text-[11px] text-[#737373] mt-0.5 block">Max allowed dead air</span>
                 </div>
             </div>
@@ -812,7 +1079,8 @@
             <div class="border border-[#262626] rounded-[6px] overflow-x-auto bg-[#0A0A0A]">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
-                        <tr class="border-b border-[#262626] text-[11px] font-medium text-[#737373] uppercase tracking-wider">
+                        <tr
+                            class="border-b border-[#262626] text-[11px] font-medium text-[#737373] uppercase tracking-wider">
                             <th class="py-2.5 px-4">Reference Short</th>
                             <th class="py-2.5 px-4">Class</th>
                             <th class="py-2.5 px-4 text-right">Views</th>
@@ -821,133 +1089,141 @@
                         </tr>
                     </thead>
                     <tbody id="benchmark-samples-container" class="divide-y divide-[#262626] font-mono">
-                        <tr><td colspan="5" class="py-4 px-4 text-[#737373]">Loading reference corpus...</td></tr>
+                        <tr>
+                            <td colspan="5" class="py-4 px-4 text-[#737373]">Loading reference corpus...</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
         </section>
 
         <!-- Review Batch & Rating Queue -->
-        <section id="review-section" aria-labelledby="review-heading" class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
+        <section id="review-section" aria-labelledby="review-heading"
+            class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
                 <div>
                     <div class="flex items-center gap-2">
-                        <h2 id="review-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Review Queue &amp; Ratings</h2>
-                        <span class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] border border-[#262626] px-2 py-0.5 rounded-[4px] tabular-nums">
+                        <h2 id="review-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Review
+                            Queue &amp; Ratings</h2>
+                        <span
+                            class="text-[11px] font-mono text-[#A1A1AA] bg-[#171717] border border-[#262626] px-2 py-0.5 rounded-[4px] tabular-nums">
                             <span id="review-rated-badge">0</span>/<span id="review-total-badge">0</span> rated
                         </span>
                     </div>
-                    <p class="text-xs text-[#A1A1AA] mt-0.5">Inspect generated test clips and score them 1–10 before batch scheduling.</p>
+                    <p class="text-xs text-[#A1A1AA] mt-0.5">Inspect generated test clips and score them 1–10 before
+                        batch scheduling.</p>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
-                    <button
-                        type="button"
-                        onclick="triggerDailyUpload()"
-                        class="py-1.5 px-3 rounded-[6px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium text-xs flex items-center gap-1.5 transition-colors duration-150 ease-out cursor-pointer"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+                    <button type="button" onclick="triggerDailyUpload()"
+                        class="py-1.5 px-3 rounded-[6px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-medium text-xs flex items-center gap-1.5 transition-colors duration-150 ease-out cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                        </svg>
                         <span>Schedule Top Rated</span>
                     </button>
-                    <button
-                        type="button"
-                        onclick="confirmClearAllReviews()"
-                        class="py-1.5 px-3 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+                    <button type="button" onclick="confirmClearAllReviews()"
+                        class="py-1.5 px-3 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                        </svg>
                         <span>Clear Queue</span>
                     </button>
-                    <button
-                        type="button"
-                        onclick="fetchReviewClips(true)"
+                    <button type="button" onclick="fetchReviewClips(true)"
                         class="p-1.5 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer"
-                        title="Refresh review queue"
-                        aria-label="Refresh review queue"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        title="Refresh review queue" aria-label="Refresh review queue">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
                     </button>
                 </div>
             </div>
 
-            <div id="review-clips-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" role="region" aria-label="Review Clips"></div>
+            <div id="review-clips-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" role="region"
+                aria-label="Review Clips"></div>
         </section>
 
         <!-- Local Output Gallery -->
-        <section id="gallery-section" aria-labelledby="gallery-heading" class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
+        <section id="gallery-section" aria-labelledby="gallery-heading"
+            class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
                 <div>
                     <div class="flex items-center gap-2">
-                        <h2 id="gallery-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Local Output Gallery</h2>
-                        <span id="gallery-count-badge" class="text-[11px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA] px-2 py-0.5 rounded-[4px] tabular-nums">0</span>
+                        <h2 id="gallery-heading" class="text-base font-semibold tracking-[-0.02em] text-[#EDEDED]">Local
+                            Output Gallery</h2>
+                        <span id="gallery-count-badge"
+                            class="text-[11px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA] px-2 py-0.5 rounded-[4px] tabular-nums">0</span>
                     </div>
-                    <p class="text-xs text-[#A1A1AA] mt-0.5">Unuploaded renders stored in ./output/. Auto-uploaded Shorts are purged after scheduling.</p>
+                    <p class="text-xs text-[#A1A1AA] mt-0.5">Unuploaded renders stored in ./output/. Auto-uploaded
+                        Shorts are purged after scheduling.</p>
                 </div>
 
                 <div class="flex items-center gap-2">
                     <label for="gallery-search" class="sr-only">Filter output videos</label>
-                    <input
-                        id="gallery-search"
-                        type="search"
-                        placeholder="Filter filename..."
+                    <input id="gallery-search" type="search" placeholder="Filter filename..."
                         oninput="filterVideos(this.value)"
-                        class="bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#666666] font-mono transition-colors duration-150 ease-out"
-                    >
-                    <button
-                        type="button"
-                        onclick="fetchVideos(true)"
+                        class="bg-[#171717] border border-[#262626] hover:border-[#404040] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#666666] font-mono transition-colors duration-150 ease-out">
+                    <button type="button" onclick="fetchVideos(true)"
                         class="p-1.5 rounded-[6px] bg-[#171717] border border-[#262626] hover:border-[#404040] text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer"
-                        title="Refresh gallery"
-                        aria-label="Refresh video gallery"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        title="Refresh gallery" aria-label="Refresh video gallery">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
                     </button>
                 </div>
             </div>
 
-            <div id="video-gallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" role="region" aria-label="Shorts Gallery">
+            <div id="video-gallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"
+                role="region" aria-label="Shorts Gallery">
                 <div class="h-48 rounded-[6px] skeleton"></div>
                 <div class="h-48 rounded-[6px] skeleton"></div>
             </div>
         </section>
 
         <!-- Runtime Logs -->
-        <section id="logs-section" aria-labelledby="terminal-heading" class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-4">
+        <section id="logs-section" aria-labelledby="terminal-heading"
+            class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-[#262626]">
-                <h2 id="terminal-heading" class="text-xs font-mono font-medium text-[#EDEDED]">Runtime Logs (logs/pipeline.log)</h2>
+                <h2 id="terminal-heading" class="text-xs font-mono font-medium text-[#EDEDED]">Runtime Logs
+                    (logs/pipeline.log)</h2>
 
                 <div class="flex items-center gap-4 text-xs font-mono">
                     <label class="flex items-center gap-1.5 text-[#A1A1AA] cursor-pointer">
                         <input id="autoscroll-toggle" type="checkbox" checked class="accent-[#2563EB] rounded-[4px]">
                         <span>Auto-scroll</span>
                     </label>
-                    <button type="button" onclick="copyLogs()" class="text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer">Copy</button>
-                    <button type="button" onclick="confirmClearLogs()" class="text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer">Clear</button>
+                    <button type="button" onclick="copyLogs()"
+                        class="text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer">Copy</button>
+                    <button type="button" onclick="confirmClearLogs()"
+                        class="text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer">Clear</button>
                 </div>
             </div>
 
-            <div
-                id="terminal-logs"
+            <div id="terminal-logs"
                 class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-4 font-mono text-xs text-[#A1A1AA] h-64 overflow-y-auto space-y-1 focus:outline-none"
-                tabindex="0"
-                aria-label="Live logs output"
-                role="log"
-                aria-live="polite"
-            >
+                tabindex="0" aria-label="Live logs output" role="log" aria-live="polite">
                 <p class="text-[#737373]">Waiting for pipeline log stream...</p>
             </div>
         </section>
     </main>
 
     <!-- Confirmation Modal -->
-    <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+        role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
         <div class="bg-[#111111] border border-[#262626] rounded-[8px] max-w-md w-full p-6 space-y-4">
             <h3 id="modal-title" class="text-sm font-semibold text-[#EDEDED]">Confirm Action</h3>
             <p id="modal-desc" class="text-xs text-[#A1A1AA] leading-relaxed">Proceed with this operation?</p>
             <div class="flex items-center justify-end gap-2 pt-2">
-                <button id="modal-cancel-btn" type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] transition-colors duration-150 ease-out cursor-pointer">
+                <button id="modal-cancel-btn" type="button" onclick="closeModal()"
+                    class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] transition-colors duration-150 ease-out cursor-pointer">
                     Cancel
                 </button>
-                <button id="modal-confirm-btn" type="button" class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out cursor-pointer">
+                <button id="modal-confirm-btn" type="button"
+                    class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out cursor-pointer">
                     Confirm
                 </button>
             </div>
@@ -955,21 +1231,25 @@
     </div>
 
     <!-- Calibration Modal -->
-    <div id="calibrate-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
+    <div id="calibrate-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+        role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
         <div class="bg-[#111111] border border-[#262626] rounded-[8px] max-w-md w-full p-6 space-y-4">
             <h3 id="cal-modal-title" class="text-sm font-semibold text-[#EDEDED]">Recalibrate Empirical Benchmarks</h3>
             <p class="text-xs text-[#A1A1AA] leading-relaxed">
-                Harvests viral and low-view YouTube Shorts for the target query, transcribes them with local Whisper float16, and updates target WPM and hook latency thresholds.
+                Harvests viral and low-view YouTube Shorts for the target query, transcribes them with local Whisper
+                float16, and updates target WPM and hook latency thresholds.
             </p>
             <div class="space-y-3 pt-1">
                 <div>
                     <label class="text-xs font-medium text-[#EDEDED] block mb-1">Target Niche or Query</label>
-                    <input id="cal-query-input" type="text" value="GTA 5 RP shorts funny moments" class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono">
+                    <input id="cal-query-input" type="text" value="GTA 5 RP shorts funny moments"
+                        class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-3 py-2 text-xs text-[#EDEDED] font-mono">
                 </div>
                 <div class="grid grid-cols-2 gap-3 text-xs">
                     <div>
                         <label class="text-[11px] text-[#A1A1AA] block mb-1">Viral Sample Count</label>
-                        <select id="cal-viral-count" class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-2.5 py-1.5 text-xs text-[#EDEDED] font-mono">
+                        <select id="cal-viral-count"
+                            class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-2.5 py-1.5 text-xs text-[#EDEDED] font-mono">
                             <option value="2">2 Shorts</option>
                             <option value="3" selected>3 Shorts</option>
                             <option value="5">5 Shorts</option>
@@ -977,7 +1257,8 @@
                     </div>
                     <div>
                         <label class="text-[11px] text-[#A1A1AA] block mb-1">Low-View Sample Count</label>
-                        <select id="cal-non-viral-count" class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-2.5 py-1.5 text-xs text-[#EDEDED] font-mono">
+                        <select id="cal-non-viral-count"
+                            class="w-full bg-[#171717] border border-[#262626] rounded-[6px] px-2.5 py-1.5 text-xs text-[#EDEDED] font-mono">
                             <option value="2">2 Shorts</option>
                             <option value="3" selected>3 Shorts</option>
                             <option value="5">5 Shorts</option>
@@ -986,11 +1267,16 @@
                 </div>
             </div>
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-[#262626]">
-                <button type="button" onclick="closeCalibrateModal()" class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] border border-[#262626] transition-colors duration-150 ease-out cursor-pointer">
+                <button type="button" onclick="closeCalibrateModal()"
+                    class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] bg-[#171717] border border-[#262626] transition-colors duration-150 ease-out cursor-pointer">
                     Cancel
                 </button>
-                <button id="cal-submit-btn" type="button" onclick="submitBenchmarkCalibration()" class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                <button id="cal-submit-btn" type="button" onclick="submitBenchmarkCalibration()"
+                    class="px-3.5 py-2 rounded-[6px] text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] transition-colors duration-150 ease-out flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                    </svg>
                     <span>Start Calibration</span>
                 </button>
             </div>
@@ -1010,7 +1296,7 @@
     </footer>
 
     <script>
-        let allVideos = [];
+    ideos = [];
         let lastVideosMeta = {};
         let allReviewClips = [];
         let selectedRatings = {};
@@ -1304,7 +1590,7 @@
                     if (pauseBtn) pauseBtn.classList.add('hidden');
                     if (cancelBtn) cancelBtn.classList.add('hidden');
                     document.getElementById('btn-icon').innerHTML = ICON_PLAY;
-                    document.getElementById('btn-text').innerText = document.getElementById('auto-upload')?.checked ? 'Run & Schedule to YouTube' : 'Run Clipping Pipeline';
+                    document.getElementById('btn-text').innerText = 'Run & Schedule to YouTube';
 
                     if (data.status === 'completed') {
                         const finalSecs = data.last_elapsed_seconds || data.elapsed_seconds || 0;
@@ -1375,7 +1661,7 @@
                 async () => {
                     const res = await fetch('/api/logs', {method: 'DELETE'});
                     if (res.ok) {
-                        showToast('Logs Cleared', 'pipeline.log has been reset.', 'success');
+                          showToast('Logs Cleared', 'pipeline.log has been reset.', 'success');
                         fetchLogs();
                     }
                 },
@@ -1423,7 +1709,7 @@
                     <div class="col-span-full p-6 bg-[#0A0A0A] rounded-[6px] border border-[#262626] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <h3 class="text-xs font-semibold text-[#EDEDED]">No unuploaded clips in local storage</h3>
-                            <p class="text-xs text-[#737373]">Shorts published via Auto-Upload are removed from ./output/ after scheduling. Disable Auto-Schedule above to keep local previews here.</p>
+                            <p class="text-xs text-[#737373]">Shorts published via Auto-Upload are removed from ./output/ after scheduling.</p>
                         </div>
                         <button type="button" onclick="document.getElementById('target-query').focus()" class="px-3 py-1.5 rounded-[6px] bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-xs font-medium text-[#EDEDED] flex-shrink-0 cursor-pointer transition-colors duration-150 ease-out">
                             Configure New Job
@@ -1509,7 +1795,7 @@
                         }
                         const res = await fetch(`/api/video/${encodeURIComponent(filename)}`, {method: 'DELETE'});
                         if (res.ok) {
-                            if (card) card.remove();
+                              if (card) card.remove();
                             showToast('Video Deleted', filename, 'success');
                             fetchVideos();
                             fetchReviewClips();
@@ -1535,7 +1821,7 @@
                     try {
                         const res = await fetch(`/api/review/${encodeURIComponent(filename)}`, {method: 'DELETE'});
                         if (res.ok) {
-                            showToast('Clip Deleted', `Removed clip #${number}.`, 'success');
+                              showToast('Clip Deleted', `Removed clip #${number}.`, 'success');
                             fetchReviewClips();
                             fetchVideos();
                             fetchSystemMetrics();
@@ -1560,7 +1846,7 @@
                     try {
                         const res = await fetch('/api/reviews', {method: 'DELETE'});
                         if (res.ok) {
-                            showToast('Queue Cleared', 'All review clips removed.', 'success');
+                              showToast('Queue Cleared', 'All review clips removed.', 'success');
                             allReviewClips = [];
                             renderReviewClips([]);
                             fetchVideos();
@@ -1665,7 +1951,7 @@
         async function resetCurrentSession() {
             const res = await fetch('/api/session/reset', {method: 'POST'});
             if (res.ok) {
-                showToast('Session Discarded', 'Saved checkpoint cleared.', 'info');
+                 showToast('Se ssion Discarded', 'Saved checkpoint cleared.', 'info');
                 checkCheckpoint();
             }
         }
@@ -1674,7 +1960,7 @@
             try {
                 const res = await fetch('/api/resume', {method: 'POST'});
                 if (res.ok) {
-                    const data = await res.json();
+                     const  data = await res.json();
                     showToast('Resumed', `Continuing from stream #${data.start_stream_idx || 1}.`, 'success');
                     fetchStatus();
                 } else if (res.status === 404) {
@@ -1688,7 +1974,7 @@
         async function resumeBatchJob() {
             const res = await fetch('/api/batch/resume', {method: 'POST'});
             if (res.ok) {
-                showToast('Batch Resumed', 'Continuing batch from checkpoint.', 'success');
+                 showToast('Ba tch Resumed', 'Continuing batch from checkpoint.', 'success');
                 fetchStatus();
             }
         }
@@ -1700,7 +1986,7 @@
                 async () => {
                     const res = await fetch('/api/upload/daily', {method: 'POST'});
                     if (res.ok) {
-                        showToast('Scheduling Started', 'Uploading top-rated clips to YouTube.', 'success');
+                          showToast('Scheduling Started', 'Uploading top-rated clips to YouTube.', 'success');
                         fetchStatus();
                     } else {
                         const err = await res.json();
@@ -1898,7 +2184,7 @@
             document.querySelectorAll(`[data-clip-number="${clipNumber}"] .rate-pill-btn`).forEach(btn => {
                 const num = parseInt(btn.dataset.score, 10);
                 btn.className = `rate-pill-btn w-7 h-7 rounded-[4px] text-xs font-mono border tabular-nums transition-colors duration-150 ease-out flex items-center justify-center cursor-pointer ${
-                    num === score ? 'bg-[#2563EB] text-white font-medium border-[#2563EB]' : 'bg-[#171717] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#1F1F1F] border-[#262626]'
+                    num === score ? 'bg-[#2563EB] text-whi-[#2563EB]' : 'bg-[#171717] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#1F1F1F] border-[#262626]'
                 }`;
             });
         }
@@ -1913,7 +2199,7 @@
             const res = await fetch('/api/rate', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ filename, number: clipNumber, rating, feedback })
+                body:  JSON.stringify({ filename, number:  clipNumber, rating, feedback })
             });
             if (res.ok) {
                 showToast('Rating Saved', `Clip #${clipNumber} scored ${rating}/10.`, 'success');
@@ -2339,4 +2625,5 @@
         window.onload = init;
     </script>
 </body>
+
 </html>
