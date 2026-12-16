@@ -114,3 +114,11 @@ When asked **"Continue SideHustle Core"**:
 - **Channel Identity:** Diverse, engaging multi-genre channel (entertainment, relatable life experiences, psychology/observations, movie analysis, gaming/internet culture, tech/AI/business, occasional thinking monologues, creator/podcast moments, experimental). Never forced into a motivational-quote identity.
 - **Decoupled Topics & Formats (`src/evaluation/content_intelligence.py`):** Independent 10-format registry (`FORMAT_REGISTRY`), adaptive diversity selector (prevents back-to-back format/category repetition, caps occasional monologues), and 11-dimension `score_audience_connection()` with mandatory copyright/policy gates.
 - **Persistent Learning Repository (`src/analytics/learning_repo.py`):** Records per-video experiment metadata (`published_experiments`), structured discoveries (`learning_discoveries`: `observed_fact`, `statistical_pattern`, `ai_hypothesis`, `confirmed_finding`, preserving failed experiments), privacy-safe aggregate comment theme insights (`comment_theme_insights`), periodic learning reports, and CSV/Parquet exports (`logs/exports/`) for future data science.
+
+
+---
+
+## Master Roadmap Update: YouTube Channel Growth, Audience Intelligence & Continuous Optimization
+
+- **Core Principle:** Grow views, subscribers, likes, comments, shares, returning viewers, and long-term monetization readiness without optimizing exclusively for raw views or rigid genre percentages.
+- **Modules:** `src/analytics/growth_analyzer.py` (`ChannelGrowthAnalyzer`, `HOOK_LIBRARY`, `YPP_THRESHOLDS`), `src/analytics/learning_repo.py`, `src/evaluation/content_intelligence.py`, `src/evaluation/emotional_growth.py`, and `GET /api/growth/analyzer`.

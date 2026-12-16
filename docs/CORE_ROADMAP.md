@@ -130,3 +130,13 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Persistent Publishing State Machine (`src/upload/publishing_queue.py`):** `GENERATED → QUALITY_CHECKED → READY_TO_UPLOAD → UPLOADING → UPLOADED → YOUTUBE_PROCESSING → PUBLISHED` (+ `RETRY_WAIT`, `FAILED`, `NEEDS_APPROVAL`), exponential backoff, `videos().list` status verification, and post-verification cleanup.
 - [x] **Resource-Aware Priority Scheduler (`src/core/resource_manager.py`):** `light` / `medium` / `heavy` execution tiers with CPU, RAM, VRAM, disk, network, thermal, and hysteresis guards (runs cleanly while user watches videos/TV series when spare resources exist).
 - [x] **Daily Mission Controller & Operational Insight Report (`src/core/mission_controller.py`, `/api/core/mission`):** Inspects time, verified `PUBLISHED` count, pending/retry upload queue, diversity, and resources; prioritizes finishing pending uploads before generating new clips.
+
+
+---
+
+## YouTube Channel Growth, Audience Intelligence & Continuous Optimization (`Tested`)
+
+1. [x] **Analytics data reliability & video-level analyzer (`ChannelGrowthAnalyzer.analyze_video_performance`):** Preserves missing metrics as `None` (never invented as `0`), computes normalized per-1K metrics, and classifies `strong_performers`, `weak_performers`, `high_views_low_subs`, `low_views_high_engagement`, `high_share_discussion`, `returning_viewer_drivers`, `early_dropoff`, and `high_retention`.
+2. [x] **10-Category Hook Library & Controlled Experiments (`HOOK_LIBRARY`, `content_experiments`):** Tracks hypothesis, variable, control vs test, sample size, confidence, confounding factors, and retest flag; preserves failed experiments.
+3. [x] **10-Point Pre-Production & Growth Scorecard (`evaluate_pre_production`, `compute_growth_scorecard`):** Transparent metrics + mandatory compliance/copyright gates.
+4. [x] **YPP Monetization Eligibility Tracker (`compute_ypp_progress`, `GET /api/growth/analyzer`):** Tracks official 500-sub / 1,000-sub YPP thresholds and explicitly distinguishes threshold eligibility from actual YPP approval.

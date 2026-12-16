@@ -15,3 +15,6 @@
 ## ADR-004: Fail-Closed Resource Guard
 - **Decision:** Any failed or unreadable resource check blocks heavy background execution.
 - **Rationale:** Protects Lenovo LOQ responsiveness and prevents silent OOM/VRAM exhaustion.
+
+- **2026-12-16 — Preserve Missing Analytics Metrics as `None`:** `ChannelGrowthAnalyzer` never treats missing YouTube Analytics fields (`returning_viewers`, `stayed_to_watch_pct`, `shares`) as `0`; normalized per-1K rates return `None` when underlying data is unavailable.
+- **2026-12-16 — YPP Thresholds vs Approval:** `compute_ypp_progress` tracks official 500-sub/3K-hr/3M-Shorts and 1K-sub/4K-hr/10M-Shorts eligibility thresholds while explicitly noting YouTube's manual/policy originality review.

@@ -261,6 +261,7 @@
                 </div>
             </div>
             <div id="mission-reason-line" class="text-[11px] font-mono text-[#A1A1AA] tabular-nums">Mission controller standing by...</div>
+            <div id="ypp-progress-line" class="text-[11px] font-mono text-[#737373] tabular-nums">YPP Eligibility &amp; Growth Analyzer: loading...</div>
             <div class="flex flex-col sm:flex-row gap-2">
                 <input id="core-goal-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();runCoreGoal();}" placeholder="Give SideHustle Core a goal (e.g., Check GPU usage, Backup databases, or Run YouTube insights)..." class="flex-1 bg-[#0A0A0A] border border-[#262626] focus:border-[#2563EB] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#737373] outline-none">
                 <button type="button" id="btn-run-goal" onclick="runCoreGoal()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] cursor-pointer transition-colors duration-150 ease-out shrink-0">Run Goal</button>
@@ -2111,6 +2112,22 @@
                     }
                 } catch (mErr) {
                     console.debug('mission fetch skipped:', mErr);
+                }
+                try {
+                    const gRes = await fetch('/api/growth/analyzer');
+                    if (gRes.ok) {
+                        const g = await gRes.json();
+                        const ypp = g.ypp_progress || {};
+                        const ad = ypp.ad_revenue_tier || {};
+                        const vp = g.video_performance || {};
+                        const ex = g.experiments || {};
+                        setTxt(
+                            'ypp-progress-line',
+                            `YPP (1K subs): ${ad.subscribers_progress_pct ?? 0}% (${ypp.current?.subscribers ?? 0}/1000) • Analyzed: ${vp.total_analyzed ?? 0} videos • Strong: ${(vp.strong_performers || []).length} • Experiments: ${(ex.active || []).length} active / ${(ex.completed || []).length} done`
+                        );
+                    }
+                } catch (gErr) {
+                    console.debug('growth analyzer fetch skipped:', gErr);
                 }
             } catch (e) {
                 console.error('fetchSideHustleCoreStatus error:', e);

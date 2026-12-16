@@ -1497,6 +1497,17 @@ def get_mission_insight():
         daily_target=int(state.get("daily_target", 3))
     )
 
+
+@app.get("/api/growth/analyzer")
+def get_growth_analyzer():
+    from src.analytics.growth_analyzer import ChannelGrowthAnalyzer
+    insights = ChannelStrategist().fetch_channel_insights(force_refresh=False)
+    ch = insights.get("channel_summary") or {}
+    return ChannelGrowthAnalyzer().get_growth_dashboard_payload(
+        channel_subscribers=int(ch.get("subscribers") or 0),
+        shorts_views_90d=int(ch.get("total_views") or 0),
+    )
+
 # Custom 404 Exception Handler
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: HTTPException):
