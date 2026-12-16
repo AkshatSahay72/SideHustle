@@ -41,3 +41,10 @@ token.json
 .idea/
 *.log
 logs/
+
+# Local AI Models, Tools & Isolated Envs
+.venv_chatterbox/
+models/
+tools/
+cookies.txt
+scratch/
