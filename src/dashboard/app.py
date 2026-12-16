@@ -1519,20 +1519,20 @@ async def custom_404_handler(request: Request, exc: HTTPException):
     # Return styled HTML 404
     html_content = f"""
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en" class="dark">
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>404 - Page Not Found | SideHustle</title>
-      <link rel="stylesheet" href="https://cdn.tailwindcss.com">
-      <style>body {{ background-color: #0B0F17; color: #F3F4F6; font-family: sans-serif; }}</style>
+      <script src="https://cdn.tailwindcss.com"></script>
+      <style>body {{ background-color: #0A0A0A; color: #EDEDED; font-family: Inter, system-ui, sans-serif; }}</style>
     </head>
     <body class="min-h-screen flex items-center justify-center p-6 text-center">
-      <div class="max-w-md bg-[#111827] border border-[#1F2937] p-8 rounded-2xl shadow-2xl">
-        <div class="text-5xl font-extrabold text-[#F59E0B] mb-4">404</div>
-        <h1 class="text-xl font-bold mb-2">Page Not Found</h1>
-        <p class="text-sm text-gray-400 mb-6">The requested path <code class="text-amber-400 font-mono">{request.url.path}</code> does not exist on this server.</p>
-        <a href="/" class="inline-block bg-[#F59E0B] hover:bg-amber-400 text-gray-900 font-bold px-6 py-2.5 rounded-xl transition">Return to Dashboard</a>
+      <div class="max-w-md bg-[#111111] border border-[#262626] p-8 rounded-[8px]">
+        <div class="text-4xl font-semibold font-mono text-[#06B6D4] mb-3">404</div>
+        <h1 class="text-lg font-semibold mb-2 text-[#EDEDED]">Page Not Found</h1>
+        <p class="text-xs text-[#A1A1AA] mb-6">The requested path <code class="text-[#06B6D4] font-mono">{request.url.path}</code> does not exist on this server.</p>
+        <a href="/" class="inline-flex items-center justify-center bg-[#06B6D4] hover:bg-[#0891B2] text-[#041318] font-semibold text-xs px-4 py-2 rounded-[6px] transition-colors duration-150 ease-out">Return to Dashboard</a>
       </div>
     </body>
     </html>
