@@ -166,7 +166,7 @@
                     <span class="text-base font-semibold text-[#EDEDED]">CUDA fp16</span>
                     <span class="text-xs font-mono text-[#A1A1AA]">RTX 3050</span>
                 </div>
-                <span class="text-[11px] text-[#737373] mt-1 block">faster-whisper &amp; Kokoro-82M</span>
+                <span class="text-[11px] text-[#737373] mt-1 block">faster-whisper &amp; Chatterbox</span>
             </div>
 
             <div class="p-4">
@@ -211,6 +211,8 @@
                     <button type="button" onclick="setCoreMode('balanced')" id="btn-mode-balanced" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Balanced</button>
                     <button type="button" onclick="setCoreMode('performance')" id="btn-mode-performance" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Performance</button>
                     <button type="button" onclick="triggerCoreBackup()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup DB</button>
+                    <button type="button" onclick="triggerCoreBackup()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup DB</button>
+                    <button type="button" onclick="exportLearningDataset()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Export CSV</button>
                     <button type="button" onclick="toggleCoreEmergencyStop()" id="btn-core-estop" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out">Emergency Stop</button>
                 </div>
             </div>
@@ -240,6 +242,25 @@
                     <div id="core-backup-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
                 </div>
             </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Daily Mission</div>
+                    <div id="mission-action-val" class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1 truncate">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Verified Published Today</div>
+                    <div id="mission-published-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Publish Queue / Failed</div>
+                    <div id="mission-queue-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">CPU &amp; Tiers (L / M / H)</div>
+                    <div id="mission-tiers-val" class="text-xs font-semibold text-[#EDEDED] font-mono tabular-nums mt-1">--</div>
+                </div>
+            </div>
+            <div id="mission-reason-line" class="text-[11px] font-mono text-[#A1A1AA] tabular-nums">Mission controller standing by...</div>
             <div class="flex flex-col sm:flex-row gap-2">
                 <input id="core-goal-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();runCoreGoal();}" placeholder="Give SideHustle Core a goal (e.g., Check GPU usage, Backup databases, or Run YouTube insights)..." class="flex-1 bg-[#0A0A0A] border border-[#262626] focus:border-[#2563EB] rounded-[6px] px-3 py-1.5 text-xs text-[#EDEDED] placeholder-[#737373] outline-none">
                 <button type="button" id="btn-run-goal" onclick="runCoreGoal()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] cursor-pointer transition-colors duration-150 ease-out shrink-0">Run Goal</button>
@@ -637,7 +658,7 @@
                             <div class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">5</div>
                             <div class="min-w-0">
                                 <div class="font-medium text-[#EDEDED] text-xs">9:16 Render &amp; Voiceover Mastering</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">FFmpeg crop, Kokoro-82M voice hook, and audio ducking</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">FFmpeg crop, Chatterbox male narration (delayed clip), and audio ducking</div>
                             </div>
                         </div>
                         <span class="step-status px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#737373] font-mono text-[11px] flex-shrink-0">Waiting</span>
@@ -663,7 +684,7 @@
                     </div>
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">VOICE HOOK</span>
-                        <span class="text-[#EDEDED]">Kokoro-82M Blend</span>
+                        <span class="text-[#EDEDED]">Chatterbox Male (Cloned)</span>
                     </div>
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">CLIP WINDOW</span>
@@ -929,7 +950,7 @@
             <div class="flex items-center gap-4 text-[#A1A1AA] text-xs font-mono">
                 <span>RTX 3050 CUDA</span>
                 <span>Whisper float16</span>
-                <span>Kokoro-82M TTS</span>
+                <span>Chatterbox + Kokoro TTS</span>
             </div>
         </div>
     </footer>
@@ -2073,8 +2094,41 @@
                 setTxt('core-backup-val', st.last_backup ? `${st.last_backup.count} DBs` : 'None');
                 const wsList = (ws.workspaces || []).map(w => `${w.workspace_id} [${w.status}]`).join(' • ');
                 setTxt('core-workspaces-line', wsList ? `Workspaces: ${wsList}` : 'Workspaces: none');
+
+                try {
+                    const mRes = await fetch('/api/core/mission');
+                    if (mRes.ok) {
+                        const m = await mRes.json();
+                        const resInfo = m.resources || {};
+                        const tiers = resInfo.tiers || {};
+                        const tStr = `${resInfo.cpu_pct ?? '--'}% | ${tiers.light?.ok ? 'L' : '-'}/${tiers.medium?.ok ? 'M' : '-'}/${tiers.heavy?.ok ? 'H' : '-'}`;
+                        setTxt('mission-action-val', (m.recommended_action || '--').toUpperCase());
+                        setTxt('mission-published-val', `${m.published_today ?? 0} / ${m.daily_target ?? 3}`);
+                        setTxt('mission-queue-val', `${m.pending_uploads ?? 0} pending • ${m.failed_jobs_count ?? 0} failed`);
+                        setTxt('mission-tiers-val', tStr);
+                        const lastPub = m.last_successful_upload?.video_id ? ` • Last: ${m.last_successful_upload.video_id}` : '';
+                        setTxt('mission-reason-line', `${m.reason || ''}${lastPub}`);
+                    }
+                } catch (mErr) {
+                    console.debug('mission fetch skipped:', mErr);
+                }
             } catch (e) {
                 console.error('fetchSideHustleCoreStatus error:', e);
+            }
+        }
+
+        async function exportLearningDataset() {
+            try {
+                const res = await fetch('/api/learning/export', { method: 'POST' });
+                const d = await res.json();
+                const outEl = document.getElementById('core-goal-output');
+                if (outEl) {
+                    outEl.classList.remove('hidden');
+                    outEl.innerText = `Exported ${d.row_count} row(s) -> ${d.csv_path}${d.parquet_path ? ' (+ Parquet)' : ''}`;
+                }
+                showToast('Dataset Exported', `Saved ${d.row_count} row(s) to CSV.`, 'success', 3500);
+            } catch (err) {
+                showToast('Export Failed', String(err), 'error', 3500);
             }
         }
 
