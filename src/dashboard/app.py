@@ -1529,10 +1529,10 @@ async def custom_404_handler(request: Request, exc: HTTPException):
     </head>
     <body class="min-h-screen flex items-center justify-center p-6 text-center">
       <div class="max-w-md bg-[#111111] border border-[#262626] p-8 rounded-[8px]">
-        <div class="text-4xl font-semibold font-mono text-[#06B6D4] mb-3">404</div>
+        <div class="text-4xl font-semibold font-mono text-[#2563EB] mb-3">404</div>
         <h1 class="text-lg font-semibold mb-2 text-[#EDEDED]">Page Not Found</h1>
-        <p class="text-xs text-[#A1A1AA] mb-6">The requested path <code class="text-[#06B6D4] font-mono">{request.url.path}</code> does not exist on this server.</p>
-        <a href="/" class="inline-flex items-center justify-center bg-[#06B6D4] hover:bg-[#0891B2] text-[#041318] font-semibold text-xs px-4 py-2 rounded-[6px] transition-colors duration-150 ease-out">Return to Dashboard</a>
+        <p class="text-xs text-[#A1A1AA] mb-6">The requested path <code class="text-[#2563EB] font-mono">{request.url.path}</code> does not exist on this server.</p>
+        <a href="/" class="inline-flex items-center justify-center bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] font-medium text-xs px-4 py-2 rounded-[6px] transition-colors duration-150 ease-out">Return to Dashboard</a>
       </div>
     </body>
     </html>

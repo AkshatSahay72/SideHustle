@@ -39,8 +39,8 @@
             --sh-text: #EDEDED;
             --sh-text-muted: #A1A1AA;
             --sh-text-dim: #737373;
-            --sh-accent: #06B6D4;
-            --sh-accent-hover: #0891B2;
+            --sh-accent: #2563EB;
+            --sh-accent-hover: #1D4ED8;
             --sh-radius-sm: 4px;
             --sh-radius-md: 6px;
             --sh-radius-lg: 8px;
@@ -88,8 +88,8 @@
         .sh-btn-primary {
             background-color: var(--sh-accent);
             border: 1px solid var(--sh-accent);
-            color: #041318;
-            font-weight: 600;
+            color: #FFFFFF;
+            font-weight: 500;
         }
         .sh-btn-primary:hover { background-color: var(--sh-accent-hover); border-color: var(--sh-accent-hover); }
         .sh-nav-link {
@@ -276,7 +276,6 @@
                     <button type="button" onclick="setCoreMode('eco')" id="btn-mode-eco" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Eco</button>
                     <button type="button" onclick="setCoreMode('balanced')" id="btn-mode-balanced" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Balanced</button>
                     <button type="button" onclick="setCoreMode('performance')" id="btn-mode-performance" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Performance</button>
-                    <button type="button" onclick="triggerCoreBackup()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup DB</button>
                     <button type="button" onclick="triggerCoreBackup()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Backup DB</button>
                     <button type="button" onclick="exportLearningDataset()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Export CSV</button>
                     <button type="button" onclick="toggleCoreEmergencyStop()" id="btn-core-estop" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out">Emergency Stop</button>
