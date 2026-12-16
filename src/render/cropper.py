@@ -46,19 +46,40 @@ class VideoRenderer:
         raw_video_path: str,
         clip_start: float,
         clip_end: float,
-        ass_subtitle_path: str,
+        ass_subtitle_path: Optional[str],
         output_filename: str,
-        use_gpu: bool = False
+        use_gpu: bool = False,
+        framing_mode: str = "center",
     ) -> str:
         """
-        Renders the final vertical video with burned-in animated subtitles.
+        Renders the vertical video with optional burned-in animated subtitles.
+        Pass ass_subtitle_path=None to render a clean video first (e.g. before
+        voiceover mixing and final-audio caption alignment).
+        framing_mode:
+          - 'center': standard 9:16 center crop (ideal for gaming/streams)
+          - 'cinema_blur': preserves full 16:9 widescreen frame centered over a blurred
+                           darkened background so actor/speaker faces are never cropped off.
         """
         raw_p = Path(raw_video_path)
-        ass_p = Path(ass_subtitle_path)
         out_p = self.output_dir / output_filename
 
-        escaped_ass = self.escape_ffmpeg_path(ass_p)
-        video_filter = f"crop=ih*9/16:ih,scale=1080:1920,ass='{escaped_ass}'"
+        ass_filter_suffix = ""
+        if ass_subtitle_path:
+            escaped_ass = self.escape_ffmpeg_path(Path(ass_subtitle_path))
+            ass_filter_suffix = f",ass='{escaped_ass}'"
+
+        # Subtle 1.0x -> 1.06x push-in zoom pattern interrupt keeps static talking-head/cinema shots dynamic
+        push_in = "crop=w='trunc(iw/(1+0.06*min(t/35,1))/2)*2':h='trunc(ih/(1+0.06*min(t/35,1))/2)*2':x='(iw-ow)/2':y='(ih-oh)/2'"
+        if framing_mode == "cinema_blur":
+            video_filter = (
+                "split=2[bg][fg];"
+                "[bg]scale=1080:1920:force_original_aspect_ratio=increase,"
+                "crop=1080:1920,boxblur=22:2,eq=brightness=-0.18[bgblur];"
+                f"[fg]{push_in},scale=1080:-2:force_original_aspect_ratio=decrease[fgscaled];"
+                f"[bgblur][fgscaled]overlay=(W-w)/2:(H-h)/2{ass_filter_suffix}"
+            )
+        else:
+            video_filter = f"crop=ih*9/16:ih,{push_in},scale=1080:1920{ass_filter_suffix}"
 
         # Determine video encoder cleanly
         can_use_nvenc = use_gpu and self.check_nvenc_support()
@@ -95,4 +116,48 @@ class VideoRenderer:
             raise RuntimeError(f"FFmpeg rendering failed: {result.stderr}")
 
         logger.info(f"Successfully rendered vertical short: {out_p.resolve()}")
+        return str(out_p.resolve())
+
+    def burn_subtitles(
+        self,
+        video_path: str,
+        ass_subtitle_path: str,
+        output_filename: str,
+        use_gpu: bool = False,
+    ) -> str:
+        """Burns an .ass subtitle file onto an already-rendered & voiced video while copying audio."""
+        v_in = Path(video_path)
+        ass_p = Path(ass_subtitle_path)
+        out_p = self.output_dir / output_filename
+        escaped_ass = self.escape_ffmpeg_path(ass_p)
+
+        can_use_nvenc = use_gpu and self.check_nvenc_support()
+        vcodec = "h264_nvenc" if can_use_nvenc else "libx264"
+
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i", str(v_in.resolve()),
+            "-vf", f"ass='{escaped_ass}'",
+            "-c:v", vcodec,
+            "-preset", "p4" if vcodec == "h264_nvenc" else "veryfast",
+            "-crf", "22",
+            "-threads", "0",
+            "-c:a", "copy",
+            "-movflags", "+faststart",
+            str(out_p.resolve()),
+        ]
+
+        logger.info(f"Burning final-audio synchronized ASS subtitles into {out_p.name} using {vcodec}...")
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode != 0 and vcodec == "h264_nvenc":
+            logger.warning("NVENC subtitle burn failed. Retrying with libx264 CPU fallback...")
+            cmd[cmd.index("h264_nvenc")] = "libx264"
+            cmd[cmd.index("-preset") + 1] = "veryfast"
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        if result.returncode != 0:
+            logger.error(f"FFmpeg subtitle burn failed: {result.stderr}")
+            raise RuntimeError(f"FFmpeg subtitle burn failed: {result.stderr}")
+
         return str(out_p.resolve())

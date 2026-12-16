@@ -87,12 +87,11 @@ class SubtitleGenerator:
         if not has_devanagari:
             return words
 
-        # 1. Try Gemini with multi-model fallback
-        if self.api_key:
+        # 1. Try Gemini with Groq proxy failsafe
+        from src.utils.config import GROQ_API_KEY
+        if self.api_key or GROQ_API_KEY:
             try:
-                from google import genai
-                from google.genai import types
-                client = genai.Client(api_key=self.api_key)
+                from src.utils.llm_client import generate_llm_response
                 prompt = (
                     "Transliterate any Hindi/Devanagari words into modern trendy Roman Hinglish "
                     "(English alphabet, e.g. 'bhai', 'kya', 'yaar', 'gaadi', 'dekhna'). "
@@ -100,25 +99,20 @@ class SubtitleGenerator:
                     "Output ONLY a JSON array with schema: [{\"word\": \"string\", \"start\": float, \"end\": float}]\n\n"
                     f"Data: {json.dumps(words, ensure_ascii=False)}"
                 )
-
-                for model_name in ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]:
-                    try:
-                        logger.info(f"Transliterating subtitles to Hinglish using {model_name}...")
-                        response = client.models.generate_content(
-                            model=model_name,
-                            contents=prompt,
-                            config=types.GenerateContentConfig(response_mime_type="application/json")
-                        )
-                        if response and response.text:
-                            parsed = json.loads(response.text.strip())
-                            if isinstance(parsed, list) and len(parsed) == len(words):
-                                logger.info("Successfully converted subtitles into Roman Hinglish via Gemini.")
-                                return parsed
-                    except Exception as model_err:
-                        logger.warning(f"Model {model_name} transliteration failed: {model_err}. Trying next model...")
-                        continue
+                raw_resp = generate_llm_response(
+                    prompt=prompt,
+                    gemini_models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"],
+                    temperature=0.2,
+                    json_mode="array",
+                    gemini_api_key=self.api_key,
+                    task_complexity="routine",
+                )
+                parsed = json.loads(raw_resp)
+                if isinstance(parsed, list) and len(parsed) == len(words):
+                    logger.info("Successfully converted subtitles into Roman Hinglish via LLM.")
+                    return parsed
             except Exception as e:
-                logger.warning(f"Gemini Hinglish transliteration pipeline failed: {e}")
+                logger.warning(f"LLM Hinglish transliteration failed: {e}")
 
         # 2. Guaranteed Offline Phonetic Fallback (Zero Devanagari Guaranteed)
         logger.info("Applying offline phonetic Hinglish transliteration fallback...")
@@ -145,6 +139,7 @@ class SubtitleGenerator:
         video_width: int = 1080,
         video_height: int = 1920,
         hook_caption: Optional[str] = None,
+        closing_prompt: Optional[str] = None,
     ) -> str:
         """
         Generates Hormozi-style .ass file for words within [clip_start, clip_end].
@@ -155,15 +150,24 @@ class SubtitleGenerator:
         out_p.parent.mkdir(parents=True, exist_ok=True)
 
         # Filter words within the clip range and shift timestamps relative to clip_start
+        clip_dur = max(0.0, clip_end - clip_start)
         clip_words = []
         for w in words:
-            w_start = w["start"]
-            w_end = w["end"]
+            raw_word = str(w.get("word", "")).strip()
+            if not raw_word:
+                continue
+            w_start = float(w["start"])
+            w_end = float(w["end"])
             if w_end > clip_start and w_start < clip_end:
                 rel_start = max(0.0, w_start - clip_start)
-                rel_end = max(rel_start + 0.1, min(clip_end - clip_start, w_end - clip_start))
+                if clip_words and rel_start < clip_words[-1]["end"]:
+                    # Prevent overlapping consecutive active-word events
+                    clip_words[-1]["end"] = max(clip_words[-1]["start"] + 0.04, rel_start)
+                rel_end = max(rel_start + 0.05, min(clip_dur, w_end - clip_start))
+                if rel_start >= clip_dur:
+                    continue
                 clip_words.append({
-                    "word": w["word"].upper().strip(),
+                    "word": raw_word.upper(),
                     "start": rel_start,
                     "end": rel_end,
                 })
@@ -195,7 +199,17 @@ class SubtitleGenerator:
         if hook_caption and hook_caption.strip():
             clean_hook = hook_caption.strip().upper()
             ass_lines.append(
-                f"Dialogue: 1,0:00:00.00,0:00:03.50,HookHeader,,0,0,0,,{{\\c{self.active_color}\\b1}}🔥 {clean_hook} 🔥"
+                f"Dialogue: 1,0:00:00.00,0:00:03.50,HookHeader,,0,0,0,,{{\\c{self.active_color}\\b1}}{clean_hook}"
+            )
+
+        # Add closing engagement/debate banner in the final 3.5 seconds to drive likes & comments
+        clip_dur = max(0.0, clip_end - clip_start)
+        if closing_prompt and closing_prompt.strip() and clip_dur > 8.0:
+            clean_close = closing_prompt.strip().upper()
+            c_start = format_ass_time(max(3.6, clip_dur - 3.5))
+            c_end = format_ass_time(clip_dur)
+            ass_lines.append(
+                f"Dialogue: 1,{c_start},{c_end},HookHeader,,0,0,0,,{{\\c{self.active_color}\\b1}}{clean_close}"
             )
 
         if not clip_words:
@@ -203,29 +217,41 @@ class SubtitleGenerator:
             out_p.write_text("\n".join(ass_lines), encoding="utf-8")
             return str(out_p.resolve())
 
-        # Group words into short rhythmic chunks
+        # Group words into short rhythmic chunks, breaking on sentence punctuation or pauses (>0.35s)
         groups = []
-        for i in range(0, len(clip_words), self.words_per_group):
-            group = clip_words[i:i + self.words_per_group]
-            if group:
-                groups.append(group)
+        current_group: List[Dict[str, Any]] = []
+        for idx, cw in enumerate(clip_words):
+            if current_group:
+                prev_cw = current_group[-1]
+                gap = cw["start"] - prev_cw["end"]
+                ends_sentence = bool(re.search(r'[.!?…]+$', prev_cw["word"]))
+                if len(current_group) >= self.words_per_group or ends_sentence or gap > 0.35:
+                    groups.append(current_group)
+                    current_group = []
+            current_group.append(cw)
+        if current_group:
+            groups.append(current_group)
 
-        # For each group, create events highlighting the active word
+        # For each group, create events highlighting the active word with safe 2-line wrapping
         for group in groups:
+            total_chars = sum(len(w["word"]) + 1 for w in group)
+            wrap_after_idx = (len(group) // 2) - 1 if (total_chars > 24 and len(group) >= 3) else -1
+
             for active_idx, target_word in enumerate(group):
                 event_start = format_ass_time(target_word["start"])
                 event_end = format_ass_time(target_word["end"])
 
-                # Build dialogue text with active word highlighted
-                text_segments = []
+                line_parts = []
                 for idx, w in enumerate(group):
                     if idx == active_idx:
-                        # Highlight active word with color tag
-                        text_segments.append(r"{\c" + self.active_color + r"\fscx110\fscy110}" + w["word"] + r"{\r}")
+                        token = r"{\c" + self.active_color + r"\fscx110\fscy110}" + w["word"] + r"{\r}"
                     else:
-                        text_segments.append(r"{\c" + self.inactive_color + r"}" + w["word"])
+                        token = r"{\c" + self.inactive_color + r"}" + w["word"]
+                    line_parts.append(token)
+                    if idx == wrap_after_idx:
+                        line_parts.append(r"\N")
 
-                dialogue_text = " ".join(text_segments)
+                dialogue_text = " ".join(line_parts).replace(r" \N ", r"\N")
                 ass_lines.append(
                     f"Dialogue: 0,{event_start},{event_end},Hormozi,,0,0,0,,{dialogue_text}"
                 )

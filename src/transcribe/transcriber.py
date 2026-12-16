@@ -48,25 +48,29 @@ class Transcriber:
         logger.info("WhisperModel loaded successfully.")
 
     def extract_audio(self, video_path: str, output_wav_path: Optional[str] = None) -> str:
-        """Extracts 16kHz mono audio from video using FFmpeg."""
+        """Extracts 16kHz mono audio from video or converts audio using FFmpeg."""
         video_p = Path(video_path)
         if not output_wav_path:
-            output_wav = video_p.with_suffix(".wav")
+            output_wav = video_p.parent / f"{video_p.stem}_16k.wav"
         else:
             output_wav = Path(output_wav_path)
+
+        # Prevent input == output in-place collision
+        if video_p.resolve() == output_wav.resolve():
+            output_wav = video_p.parent / f"{video_p.stem}_converted_16k.wav"
 
         cmd = [
             "ffmpeg",
             "-y",
-            "-i", str(video_p),
+            "-i", str(video_p.resolve()),
             "-vn",
             "-acodec", "pcm_s16le",
             "-ar", "16000",
             "-ac", "1",
-            str(output_wav)
+            str(output_wav.resolve())
         ]
 
-        logger.info(f"Extracting audio from {video_p.name} to {output_wav.name}...")
+        logger.info(f"Extracting 16kHz audio from {video_p.name} to {output_wav.name}...")
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if result.returncode != 0:
             logger.error(f"FFmpeg audio extraction failed: {result.stderr}")
@@ -128,8 +132,8 @@ class Transcriber:
                 "words": all_words,
             }
         finally:
-            # Purge the temporary audio file
-            if os.path.exists(wav_path):
+            # Purge the temporary extracted wav file if distinct from source
+            if wav_path != str(Path(video_path).resolve()) and os.path.exists(wav_path):
                 try:
                     os.remove(wav_path)
                 except Exception as e:
