@@ -1607,8 +1607,27 @@ def import_vyro_campaigns(payload: Dict[str, Any]):
     items = payload.get("campaigns") if isinstance(payload, dict) else None
     if items is None and isinstance(payload, dict) and payload.get("title"):
         items = [payload]
+    if items is None and isinstance(payload, dict) and payload.get("raw_text"):
+        raw_text = str(payload["raw_text"]).strip()
+        import re
+        urls = re.findall(r"https?://[^\s,\]\)\"']+", raw_text)
+        cpm_m = re.search(r"\$?\s*(\d+(?:\.\d+)?)\s*(?:cpm|per\s*1k|/\s*1k)", raw_text, re.I)
+        bud_m = re.search(r"(?:budget|pool|remaining)\s*[:\-]?\s*\$?\s*(\d+(?:,\d{3})*(?:\.\d+)?)", raw_text, re.I)
+        first_line = next((ln.strip() for ln in raw_text.splitlines() if ln.strip()), "Imported Vyro Campaign")
+        items = [{
+            "title": first_line[:80],
+            "brand_name": str(payload.get("brand_name") or ""),
+            "campaign_type": "collab" if "collab" in raw_text.lower() else "standard",
+            "brief_text": raw_text,
+            "cpm_usd": float(cpm_m.group(1)) if cpm_m else float(payload.get("cpm_usd") or 0.0),
+            "total_budget_usd": float(bud_m.group(1).replace(",", "")) if bud_m else float(payload.get("remaining_budget_usd") or 0.0),
+            "remaining_budget_usd": float(bud_m.group(1).replace(",", "")) if bud_m else float(payload.get("remaining_budget_usd") or 0.0),
+            "platforms": ["youtube_shorts"],
+            "source_urls": urls,
+            "disclosures_required": ["#ad"],
+        }]
     if not items:
-        raise HTTPException(status_code=400, detail="Provide 'campaigns' list or a campaign object.")
+        raise HTTPException(status_code=400, detail="Provide 'campaigns', a campaign 'title', or 'raw_text'.")
     disc = VyroCampaignDiscovery()
     res = disc.ingest_campaigns(items, source="assisted_import")
     ranked = VyroOpportunityIntelligence(db=disc.db).rank_campaigns(status="active")

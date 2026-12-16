@@ -1277,6 +1277,46 @@
         </section>
     </main>
 
+    <!-- Vyro Import Brief Modal -->
+    <div id="vyro-import-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="vyro-modal-title">
+        <div class="bg-[#111111] border border-[#262626] rounded-[8px] max-w-lg w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-[#262626] pb-3">
+                <h3 id="vyro-modal-title" class="text-sm font-semibold text-[#EDEDED]">Import Vyro Campaign Brief</h3>
+                <button type="button" onclick="closeVyroImportModal()" class="text-xs text-[#737373] hover:text-[#EDEDED] cursor-pointer">Close</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                    <label class="block text-[#A1A1AA] mb-1">Campaign Title</label>
+                    <input id="vyro-imp-title" type="text" placeholder="e.g. Podcast Clipping Sprint" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
+                </div>
+                <div>
+                    <label class="block text-[#A1A1AA] mb-1">Brand Name</label>
+                    <input id="vyro-imp-brand" type="text" placeholder="e.g. Acme" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
+                </div>
+                <div>
+                    <label class="block text-[#A1A1AA] mb-1">CPM (USD)</label>
+                    <input id="vyro-imp-cpm" type="number" step="0.1" value="2.0" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
+                </div>
+                <div>
+                    <label class="block text-[#A1A1AA] mb-1">Remaining Budget (USD)</label>
+                    <input id="vyro-imp-budget" type="number" step="10" value="1000" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
+                </div>
+            </div>
+            <div class="text-xs">
+                <label class="block text-[#A1A1AA] mb-1">Permitted Source Video URL (if provided)</label>
+                <input id="vyro-imp-source" type="text" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
+            </div>
+            <div class="text-xs">
+                <label class="block text-[#A1A1AA] mb-1">Campaign Brief / Rules (paste plain text or JSON)</label>
+                <textarea id="vyro-imp-text" rows="4" placeholder="Paste the Vyro campaign brief text (or raw JSON) here..." class="w-full px-3 py-2 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeVyroImportModal()" class="px-3 py-1.5 rounded-[6px] text-xs bg-[#171717] border border-[#262626] text-[#EDEDED] cursor-pointer">Cancel</button>
+                <button type="button" onclick="submitVyroImportModal()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-white cursor-pointer">Import Campaign</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Confirmation Modal -->
     <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
         role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
@@ -2801,23 +2841,68 @@
             }
         }
 
-        async function importVyroCampaignPrompt() {
-            const raw = window.prompt('Paste Vyro campaign JSON object or array:');
-            if (!raw) return;
+        function importVyroCampaignPrompt() {
+            const modal = document.getElementById('vyro-import-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeVyroImportModal() {
+            const modal = document.getElementById('vyro-import-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function submitVyroImportModal() {
+            const title = (document.getElementById('vyro-imp-title')?.value || '').trim();
+            const brand = (document.getElementById('vyro-imp-brand')?.value || '').trim();
+            const cpm = parseFloat(document.getElementById('vyro-imp-cpm')?.value || '0') || 0;
+            const budget = parseFloat(document.getElementById('vyro-imp-budget')?.value || '0') || 0;
+            const sourceUrl = (document.getElementById('vyro-imp-source')?.value || '').trim();
+            const rawText = (document.getElementById('vyro-imp-text')?.value || '').trim();
+
+            let body = null;
+            if (rawText.startsWith('{') || rawText.startsWith('[')) {
+                try {
+                    const parsed = JSON.parse(rawText);
+                    body = Array.isArray(parsed) ? {campaigns: parsed} : (parsed.campaigns ? parsed : {campaigns: [parsed]});
+                } catch (e) {
+                    showToast('Invalid JSON', String(e), 'error');
+                    return;
+                }
+            } else if (title) {
+                body = {
+                    title,
+                    brand_name: brand,
+                    cpm_usd: cpm,
+                    total_budget_usd: budget,
+                    remaining_budget_usd: budget,
+                    source_urls: sourceUrl ? [sourceUrl] : [],
+                    platforms: ['youtube_shorts'],
+                    brief_text: rawText || title,
+                    disclosures_required: ['#ad']
+                };
+            } else if (rawText) {
+                body = {raw_text: rawText, brand_name: brand, cpm_usd: cpm, remaining_budget_usd: budget};
+            } else {
+                showToast('Missing Details', 'Enter a Campaign Title or paste the brief text.', 'warning');
+                return;
+            }
+
             try {
-                const parsed = JSON.parse(raw);
-                const body = Array.isArray(parsed) ? {campaigns: parsed} : (parsed.campaigns ? parsed : {campaigns: [parsed]});
                 const res = await fetch('/api/vyro/campaigns/import', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify(body)
                 });
                 if (res.ok) {
+                    closeVyroImportModal();
                     showToast('Vyro Brief Imported', 'Campaign evaluated and added to Vyro queue.', 'success');
                     fetchVyroStatus();
+                } else {
+                    const err = await res.json();
+                    showToast('Import Failed', err.detail || 'Could not import campaign.', 'error');
                 }
             } catch (e) {
-                showToast('Invalid JSON', String(e), 'error');
+                showToast('Import Error', String(e), 'error');
             }
         }
 
