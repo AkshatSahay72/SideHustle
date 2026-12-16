@@ -1566,6 +1566,7 @@ def get_growth_analyzer():
 
 @app.get("/api/vyro/status")
 def get_vyro_status():
+    from src.discovery.source_store import SharedDiscoveryDB
     from src.vyro.feasibility import get_capability_matrix
     from src.vyro.pipeline import VyroPipelineOrchestrator
 
@@ -1576,6 +1577,18 @@ def get_vyro_status():
         "ranked": orch.intelligence.rank_campaigns(status="active"),
         "jobs": orch.db.list_jobs(limit=50),
         "feasibility": get_capability_matrix(),
+        "shared_discovery": SharedDiscoveryDB().get_engine_summary(),
+    }
+
+
+@app.get("/api/discovery/status")
+def get_shared_discovery_status():
+    from src.discovery.source_store import SharedDiscoveryDB
+
+    store = SharedDiscoveryDB()
+    return {
+        "summary": store.get_engine_summary(),
+        "candidates": store.list_candidates(limit=15),
     }
 
 

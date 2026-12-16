@@ -16,6 +16,7 @@ from src.vyro.intelligence import VyroOpportunityIntelligence
 from src.vyro.learning import VyroLearningEngine
 from src.vyro.producer import VyroClipProducer
 from src.vyro.publisher import VyroPublishingManager
+from src.vyro.strategies import VyroCampaignStrategyRouter
 
 
 class VyroPipelineOrchestrator:
@@ -35,6 +36,7 @@ class VyroPipelineOrchestrator:
         self.producer = VyroClipProducer(db=self.db)
         self.publisher = VyroPublishingManager(db=self.db)
         self.learning = VyroLearningEngine(db=self.db)
+        self.strategies = VyroCampaignStrategyRouter(db=self.db)
         self.db.recover_interrupted_jobs()
 
     def get_status_snapshot(self) -> Dict[str, Any]:
@@ -62,9 +64,14 @@ class VyroPipelineOrchestrator:
         if not any(a.get("authorized") for a in accounts):
             blockers.append("No authorized Vyro social account connected.")
 
+        mon = self.discovery.get_monitor_state()
         return {
             "campaigns_total": len(campaigns),
             "active_campaigns": len(active),
+            "availability_state": mon.get("availability_state", "no_campaigns_available"),
+            "last_successful_check": mon.get("last_successful_check"),
+            "reason_no_work": mon.get("reason_no_work", ""),
+            "india_eligible_count": mon.get("india_eligible_count", 0),
             "pending_authorization": len(pending_auth),
             "jobs_total": len(jobs),
             "paused_approval": len(paused),

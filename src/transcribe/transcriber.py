@@ -138,3 +138,75 @@ class Transcriber:
                     os.remove(wav_path)
                 except Exception as e:
                     logger.warning(f"Could not remove temporary wav: {e}")
+
+    def transcribe_full_source_resumable(
+        self,
+        media_path: str,
+        source_id: str,
+        store: Any,
+        chunk_sec: float = 300.0,
+    ) -> Dict[str, Any]:
+        """Resumable chunked Whisper transcription across a complete authorized source."""
+        src = store.get_source(source_id)
+        if src and src.get("stage_status") in ("TRANSCRIBED", "INDEXED", "AUDIO_ANALYZED", "CANDIDATES_RANKED"):
+            logger.info(f"[SharedTranscriber] Reusing cached transcript for {source_id}.")
+            segs = store.get_transcript_segments(source_id)
+            return {"source_id": source_id, "cached": True, "segments": segs}
+
+        wav_path = self.extract_audio(media_path)
+        try:
+            import wave
+            with wave.open(wav_path, "rb") as wf:
+                total_dur = wf.getnframes() / float(wf.getframerate() or 16000)
+
+            start_chunk = int(src.get("last_chunk_index", -1)) + 1 if src else 0
+            num_chunks = max(1, int((total_dur + chunk_sec - 1) // chunk_sec))
+
+            for idx in range(start_chunk, num_chunks):
+                offset = idx * chunk_sec
+                chunk_wav = Path(TEMP_DIR) / f"{source_id}_chunk_{idx}.wav"
+                cmd = [
+                    "ffmpeg", "-y", "-ss", str(offset), "-t", str(chunk_sec),
+                    "-i", wav_path, "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
+                    str(chunk_wav),
+                ]
+                subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+                try:
+                    segments, info = self.model.transcribe(
+                        str(chunk_wav),
+                        beam_size=5,
+                        word_timestamps=True,
+                        vad_filter=True,
+                        vad_parameters=dict(min_silence_duration_ms=500),
+                    )
+                    chunk_segs = []
+                    for seg in segments:
+                        words = [
+                            {
+                                "word": w.word.strip(),
+                                "start": round(w.start + offset, 3),
+                                "end": round(w.end + offset, 3),
+                                "probability": round(w.probability, 3),
+                            }
+                            for w in (seg.words or [])
+                        ]
+                        chunk_segs.append({
+                            "start": round(seg.start + offset, 3),
+                            "end": round(seg.end + offset, 3),
+                            "language": info.language,
+                            "text": seg.text.strip(),
+                            "words": words,
+                        })
+                    store.save_transcript_chunk_segments(source_id, idx, chunk_segs, language=info.language)
+                finally:
+                    if chunk_wav.exists():
+                        chunk_wav.unlink(missing_ok=True)
+
+            fin = store.finalize_transcript(source_id)
+            return {"source_id": source_id, "cached": False, "segments": store.get_transcript_segments(source_id), **fin}
+        finally:
+            if wav_path != str(Path(media_path).resolve()) and os.path.exists(wav_path):
+                try:
+                    os.remove(wav_path)
+                except Exception:
+                    pass

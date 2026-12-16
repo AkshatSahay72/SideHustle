@@ -2703,19 +2703,27 @@
                 const earn = snap.earnings || {};
 
                 const el = id => document.getElementById(id);
-                if (el('vyro-active-count')) el('vyro-active-count').innerText = `${snap.active_campaigns ?? 0} (${snap.pending_authorization ?? 0} auth)`;
+                const avail = snap.availability_state || 'no_campaigns_available';
+                if (el('vyro-status-badge')) {
+                    el('vyro-status-badge').innerText = avail.toUpperCase();
+                }
+                const shared = data.shared_discovery || {};
+                const sharedInfo = `Shared Engine: ${shared.sources_total ?? 0} sources • ${shared.rag_chunks_indexed ?? 0} RAG chunks • ${shared.candidates_discovered ?? 0} candidates`;
+                const monNote = snap.reason_no_work ? `${snap.reason_no_work} • ${sharedInfo}` : sharedInfo;
+                const blockersBox = el('vyro-blockers-box');
+                if (el('vyro-active-count')) el('vyro-active-count').innerText = `${snap.active_campaigns ?? 0} (${snap.india_eligible_count ?? 0} IN)`;
                 if (el('vyro-queue-count')) el('vyro-queue-count').innerText = `${snap.ready_to_publish ?? 0} / ${snap.under_review ?? 0}`;
                 if (el('vyro-review-ratio')) el('vyro-review-ratio').innerText = `${snap.approved ?? 0} / ${snap.rejected ?? 0}`;
                 if (el('vyro-verified-views')) el('vyro-verified-views').innerText = Number(earn.total_verified_views || 0).toLocaleString();
                 if (el('vyro-earnings-pending-approved')) el('vyro-earnings-pending-approved').innerText = `$${Number(earn.pending_earnings_usd || 0).toFixed(2)} / $${Number(earn.approved_earnings_usd || 0).toFixed(2)}`;
                 if (el('vyro-actual-payouts')) el('vyro-actual-payouts').innerText = `$${Number(earn.actual_payout_usd || 0).toFixed(2)}`;
 
-                const blockersBox = el('vyro-blockers-box');
                 const blockers = snap.blockers || [];
+                const allNotes = [monNote, ...blockers].filter(Boolean);
                 if (blockersBox) {
-                    if (blockers.length > 0) {
+                    if (allNotes.length > 0) {
                         blockersBox.classList.remove('hidden');
-                        blockersBox.innerHTML = blockers.map(b => `<div>• ${escapeHtml(b)}</div>`).join('');
+                        blockersBox.innerHTML = allNotes.map(b => `<div>• ${escapeHtml(b)}</div>`).join('');
                     } else {
                         blockersBox.classList.add('hidden');
                         blockersBox.innerHTML = '';

@@ -18,23 +18,45 @@ from typing import Any, Dict, List, Optional
 from src.utils.config import LOGS_DIR
 from src.utils.logger import logger
 from src.vyro.db import VyroDatabase
+from src.vyro.feasibility import get_platform_compatibility
 
 VYRO_IMPORT_INBOX = LOGS_DIR / "vyro_campaign_inbox.json"
+VYRO_MONITOR_STATE_FILE = LOGS_DIR / "vyro_monitor_state.json"
 
 
 class VyroCampaignDiscovery:
     """Discovers and monitors Vyro campaigns through permitted channels."""
 
-    def __init__(self, db: Optional[VyroDatabase] = None, feed_url: Optional[str] = None):
+    def __init__(self, db: Optional[VyroDatabase] = None, feed_url: Optional[str] = None, state_file: Optional[Path] = None):
         self.db = db or VyroDatabase()
         self.feed_url = (feed_url or os.getenv("VYRO_FEED_URL", "")).strip()
+        self.state_file = Path(state_file or VYRO_MONITOR_STATE_FILE)
+
+    def get_monitor_state(self) -> Dict[str, Any]:
+        if self.state_file.exists():
+            try:
+                return json.loads(self.state_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return {
+            "last_successful_check": None,
+            "availability_state": "no_campaigns_available",
+            "reason_no_work": "No campaigns checked yet.",
+            "india_eligible_count": 0,
+        }
+
+    def _save_monitor_state(self, state: Dict[str, Any]):
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def run_discovery_cycle(self) -> Dict[str, Any]:
-        """Runs a non-destructive discovery & monitoring cycle."""
+        """Runs a non-destructive discovery & monitoring cycle with explicit availability states."""
         discovered = 0
         updated = 0
         alerts: List[str] = []
         campaigns_ingested: List[Dict[str, Any]] = []
+        auth_error = False
+        tech_error = False
 
         # 1. Optional authorized feed URL
         if self.feed_url:
@@ -48,6 +70,11 @@ class VyroCampaignDiscovery:
                 updated += res["updated"]
                 campaigns_ingested.extend(res["campaigns"])
             except Exception as e:
+                msg = str(e)
+                if "401" in msg or "403" in msg or "auth" in msg.lower():
+                    auth_error = True
+                else:
+                    tech_error = True
                 alerts.append(f"Authorized feed fetch failed: {e}")
                 logger.warning(f"[VyroDiscovery] Feed error: {e}")
 
@@ -62,6 +89,7 @@ class VyroCampaignDiscovery:
                     updated += res["updated"]
                     campaigns_ingested.extend(res["campaigns"])
             except Exception as e:
+                tech_error = True
                 alerts.append(f"Assisted inbox parse failed: {e}")
                 logger.warning(f"[VyroDiscovery] Inbox parse error: {e}")
 
@@ -69,12 +97,44 @@ class VyroCampaignDiscovery:
         monitor_alerts = self.monitor_active_campaigns()
         alerts.extend(monitor_alerts)
 
+        active = self.db.list_campaigns(status="active")
+        india_eligible = sum(
+            1 for c in active if get_platform_compatibility(c.get("platforms") or [], region="IN")["compatible"]
+        )
+
+        if auth_error:
+            avail_state = "auth_failure"
+            reason_no_work = alerts[0] if alerts else "Vyro authentication failed."
+        elif tech_error and not active:
+            avail_state = "technical_failure"
+            reason_no_work = alerts[0] if alerts else "Technical error during discovery check."
+        elif not active:
+            avail_state = "no_campaigns_available"
+            reason_no_work = "Vyro dashboard currently has 0 active campaigns."
+        elif india_eligible == 0:
+            avail_state = "india_ineligible"
+            reason_no_work = "Active campaigns exist, but none support India-available platforms."
+        else:
+            avail_state = "campaigns_available"
+            reason_no_work = ""
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        mon_state = {
+            "last_successful_check": now_iso if not (auth_error or tech_error) else self.get_monitor_state().get("last_successful_check"),
+            "last_attempt_at": now_iso,
+            "availability_state": avail_state,
+            "reason_no_work": reason_no_work,
+            "india_eligible_count": india_eligible,
+        }
+        self._save_monitor_state(mon_state)
+
         return {
-            "status": "ok",
+            "status": "ok" if not (auth_error or tech_error) else avail_state,
             "discovered": discovered,
             "updated": updated,
             "alerts": alerts,
-            "active_campaigns": len(self.db.list_campaigns(status="active")),
+            "active_campaigns": len(active),
+            "monitor_state": mon_state,
             "campaigns": campaigns_ingested,
         }
 

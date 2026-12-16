@@ -163,3 +163,18 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Phase 3–4 — YouTube & Vyro Coexistence (`src/dashboard/app.py`):** `trigger_autopilot_job` checks `get_heavy_lock_owner()` so YouTube, Vyro, and Core Dev never contend for RTX 3050 VRAM.
 - [x] **Phase 5–6 — Core Development & Learning Workspaces (`src/core/workspace_manager.py`, `src/core/improvement_engine.py`):** Registered `core_development` and `learning_datascience` workspaces; added test-gated `CoreImprovementEngine` (observe → isolated `unittest` → `verified_ready` or `rejected_rollback`).
 - [x] **Phase 7–8 — Overnight Runner, Daily Report & Extensibility (`src/core/daily_report.py`, `/api/core/profile`, `/api/core/report`, `/api/core/overnight`):** 10-section `logs/daily_report_YYYY-MM-DD.json` + verified 5th-workspace extensibility (`tests/test_sequential_autonomy.py`).
+
+---
+
+## Master Pipeline Extension — Shared Intelligent Clip Discovery Engine & Autonomous Vyro Integration (`Tested`)
+
+- [x] **Phase 1 — Audit & Reuse Existing Pipeline (`DONE`):** Audited `Transcriber`, `AudioLoudnessScanner`, `HighlightDetector`, `MemoryBrain` (`nomic-embed-text`), `MultimodalBrain`, `TaskScheduler`, `ResourceManager`, `VyroPipelineOrchestrator`, and `AutoClipperAgent`.
+- [x] **Phase 2 — Full-Source Transcription & Timestamp Storage (`Tested`):** Added `SharedDiscoveryDB` (`logs/shared_clip_engine.db`) with `sources`, `transcripts`, `transcript_segments`, and `Transcriber.transcribe_full_source_resumable()` (chunked, timestamp-offset, cached).
+- [x] **Phase 3 — Transcript RAG & Semantic Moment Retrieval (`Tested`):** Added `TranscriptRAGIndexer` (`src/discovery/rag_indexer.py`) with overlapping sentence-aware chunks, surrounding context, `nomic-embed-text` (`keep_alive=0`) + lexical fallback, and completeness scoring.
+- [x] **Phase 4 — Audio Feature Extraction & Voice-Energy Timeline (`Tested`):** Added `AudioTimelineAnalyzer` (`src/discovery/audio_timeline.py`) measuring RMS, short-term energy, dynamic range, pitch-variation proxy, speech rate, pause duration, voice activity, and acoustic event tags.
+- [x] **Phase 5 — Multimodal Candidate Ranking & Scoring (`Tested`):** Added `SharedClipDiscoveryEngine` (`src/discovery/candidate_engine.py`) with selective `MultimodalBrain` frame inspection, 13-dimension scoring, and IoU deduplication.
+- [x] **Phase 6 — Connect Shared Clip Engine to Regular YouTube Pipeline (`Tested`):** Added `AutoClipperAgent.discover_shared_candidates_for_source()` in `agent.py` reusing cached transcripts/candidates while keeping YouTube decisions isolated.
+- [x] **Phase 7 — Vyro Account Monitoring & Permitted Discovery (`Tested`):** Added `logs/vyro_monitor_state.json` tracking `last_successful_check`, `availability_state` (`no_campaigns_available`, `india_ineligible`, `auth_failure`, `technical_failure`, `campaigns_available`), and `reason_no_work`.
+- [x] **Phase 8 — Campaign-Specific Production Strategies (`Tested`):** Added `VyroCampaignStrategyRouter` (`src/vyro/strategies.py`) supporting Strategy A (long-form shared discovery), Strategy B (preselected clips respecting `editing_allowed`), Strategy C (original UGC script), and Strategy D (Collab pre-publication review gate).
+- [x] **Phase 9 — Submission Tracking, Performance Learning & Earnings (`Tested`):** Mandatory `permission_basis` source rights check + isolated `workspace_candidate_decisions` + separate YouTube/Vyro learning & earnings tables.
+- [x] **Phase 10 — Recovery, Overnight Scheduling & Long-Term Operation (`Tested`):** Stage-level resumable checkpoints, `/api/discovery/status` + `/api/vyro/status` UI telemetry, and `tests/test_shared_discovery_engine.py`.

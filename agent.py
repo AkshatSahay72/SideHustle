@@ -103,6 +103,39 @@ class AutoClipperAgent:
             return sum(1 for c in created_clips if c.get("upload_results", {}).get("youtube") is True)
         return len(created_clips)
 
+    def discover_shared_candidates_for_source(
+        self,
+        *,
+        media_path: str,
+        source_url_or_path: str,
+        source_owner: str = "youtube_creator",
+        permission_basis: str = "fair_use_original_commentary",
+        max_candidates: int = 5,
+    ) -> Dict[str, Any]:
+        """Connects the regular YouTube workspace to the SharedClipDiscoveryEngine."""
+        from src.discovery.candidate_engine import SharedClipDiscoveryEngine
+
+        if self.transcriber is None:
+            self.transcriber = Transcriber()
+        engine = SharedClipDiscoveryEngine()
+        res = engine.process_authorized_source(
+            media_path=media_path,
+            source_url_or_path=source_url_or_path,
+            source_owner=source_owner,
+            permission_basis=permission_basis,
+            workspace_scope="youtube_sidehustle",
+            target_platform="youtube_shorts",
+            transcriber=self.transcriber,
+        )
+        for c in res.get("candidates", [])[:max_candidates]:
+            engine.store.record_workspace_decision(
+                candidate_id=c["candidate_id"],
+                workspace_id="youtube_sidehustle",
+                decision="evaluated",
+                reason=f"score={c.get('score_total')}",
+            )
+        return res
+
     def run(self, progress_callback=None, start_stream_idx: int = 1) -> Dict[str, Any]:
         """
         Executes the relentless goal-seeking video pipeline.
