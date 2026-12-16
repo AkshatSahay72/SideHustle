@@ -1,0 +1,276 @@
+"""SideHustle Core — Skill Brain (Phase 4: Typed Skill Registry & Permission Enforcement)
+
+Defines structured skills with input/output schemas, dependency declarations,
+permission levels ('autonomous' vs 'requires_approval'), resource checks, timeouts,
+and failure recovery logging. LLMs cannot execute arbitrary shell commands.
+"""
+
+import time
+import concurrent.futures
+from enum import Enum
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional
+
+from src.core.resource_manager import ResourceManager
+from src.core.memory_brain import MemoryBrain
+from src.utils.logger import logger
+
+
+class PermissionLevel(str, Enum):
+    AUTONOMOUS = "autonomous"
+    REQUIRES_APPROVAL = "requires_approval"
+
+
+@dataclass
+class SkillDefinition:
+    name: str
+    description: str
+    input_schema: Dict[str, str]
+    output_schema: Dict[str, str]
+    handler: Callable[[Dict[str, Any]], Dict[str, Any]]
+    permission_level: PermissionLevel = PermissionLevel.AUTONOMOUS
+    dependencies: List[str] = field(default_factory=list)
+    timeout_sec: float = 30.0
+    requires_heavy_resources: bool = False
+    recovery_hint: str = "Verify inputs and retry if transient."
+
+
+class SkillBrain:
+    """Registry and safe execution engine for SideHustle Core skills."""
+
+    def __init__(
+        self,
+        resource_manager: Optional[ResourceManager] = None,
+        memory_brain: Optional[MemoryBrain] = None,
+    ):
+        self.rm = resource_manager or ResourceManager()
+        self.mb = memory_brain or MemoryBrain(resource_manager=self.rm)
+        self._skills: Dict[str, SkillDefinition] = {}
+        self._register_builtin_skills()
+
+    def register(self, skill: SkillDefinition):
+        self._skills[skill.name] = skill
+
+    def list_skills(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "name": s.name,
+                "description": s.description,
+                "input_schema": s.input_schema,
+                "output_schema": s.output_schema,
+                "dependencies": s.dependencies,
+                "permission_level": s.permission_level.value,
+                "timeout_sec": s.timeout_sec,
+                "requires_heavy_resources": s.requires_heavy_resources,
+            }
+            for s in self._skills.values()
+        ]
+
+    def get_skill(self, name: str) -> Optional[SkillDefinition]:
+        return self._skills.get(name)
+
+    def execute(
+        self,
+        name: str,
+        params: Optional[Dict[str, Any]] = None,
+        workspace_id: str = "youtube_sidehustle",
+        approved: bool = False,
+    ) -> Dict[str, Any]:
+        skill = self._skills.get(name)
+        if not skill:
+            return {"status": "error", "error": f"Unknown skill '{name}' (blocked)."}
+
+        payload = params or {}
+
+        # 1. Workspace status & permission gate
+        try:
+            from src.core.workspace_manager import WorkspaceManager
+            ws = WorkspaceManager().get_workspace(workspace_id)
+            if ws and ws.get("status") != "active":
+                return {"status": "blocked_workspace", "error": f"Workspace '{workspace_id}' is '{ws.get('status')}' (not active)."}
+        except Exception:
+            pass
+
+        # 2. Skill-level approval gate
+        if skill.permission_level == PermissionLevel.REQUIRES_APPROVAL and not approved:
+            return {
+                "status": "blocked_approval",
+                "error": f"Skill '{name}' requires explicit user approval.",
+            }
+
+        # 2. Input schema validation (required keys)
+        missing = [k for k in skill.input_schema.keys() if k not in payload]
+        if missing:
+            return {
+                "status": "error",
+                "error": f"Missing required input keys for '{name}': {missing}",
+            }
+
+        # 3. Fail-closed resource check for heavy skills
+        if skill.requires_heavy_resources:
+            ok, reason = self.rm.can_run_heavy_task()
+            if not ok:
+                return {"status": "deferred_resources", "error": reason}
+
+        # 4. Timeout-bounded execution
+        t0 = time.time()
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                fut = pool.submit(skill.handler, payload)
+                result = fut.result(timeout=skill.timeout_sec)
+            dt = round(time.time() - t0, 3)
+            self.mb.record_task(
+                workspace_id=workspace_id,
+                task_name=f"skill:{name}",
+                status="success",
+                summary=f"Executed {name} in {dt}s",
+                duration_sec=dt,
+            )
+            return {"status": "success", "result": result, "duration_sec": dt}
+        except concurrent.futures.TimeoutError:
+            dt = round(time.time() - t0, 3)
+            err_msg = f"Skill '{name}' timed out after {skill.timeout_sec}s"
+            self.mb.record_task(
+                workspace_id=workspace_id,
+                task_name=f"skill:{name}",
+                status="failed",
+                error_detail=err_msg,
+                recovery_step=skill.recovery_hint,
+                duration_sec=dt,
+            )
+            return {"status": "error", "error": err_msg, "recovery_hint": skill.recovery_hint}
+        except Exception as e:
+            dt = round(time.time() - t0, 3)
+            logger.warning(f"[SkillBrain] '{name}' failed: {e}")
+            self.mb.record_task(
+                workspace_id=workspace_id,
+                task_name=f"skill:{name}",
+                status="failed",
+                error_detail=str(e),
+                recovery_step=skill.recovery_hint,
+                duration_sec=dt,
+            )
+            return {"status": "error", "error": str(e), "recovery_hint": skill.recovery_hint}
+
+    def _register_builtin_skills(self):
+        self.register(
+            SkillDefinition(
+                name="check_resources",
+                description="Inspect real RAM, RTX 3050 VRAM, idle seconds, power state, and operating mode.",
+                input_schema={},
+                output_schema={"mode": "str", "ram": "dict", "gpu": "dict"},
+                handler=lambda _: self.rm.get_snapshot(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=8.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="memory_search",
+                description="Retrieve workspace-isolated memories using semantic or lexical matching.",
+                input_schema={"workspace_id": "str", "query": "str"},
+                output_schema={"mode": "str", "items": "list"},
+                handler=lambda p: self.mb.retrieve_memories(
+                    workspace_id=str(p["workspace_id"]),
+                    query=str(p["query"]),
+                    limit=int(p.get("limit", 5)),
+                ),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="youtube_insights_snapshot",
+                description="Fetch YouTube channel insights & persist Growth Intelligence SQLite snapshots.",
+                input_schema={},
+                output_schema={"connected": "bool", "today_youtube_count": "int"},
+                handler=self._handle_youtube_insights,
+                permission_level=PermissionLevel.AUTONOMOUS,
+                dependencies=["youtube_api"],
+                timeout_sec=30.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="backup_databases",
+                description="Create an online SQLite backup of all SideHustle Core and YouTube workspace databases.",
+                input_schema={},
+                output_schema={"status": "str", "databases": "list"},
+                handler=self._handle_backup,
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=20.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="run_learning_experiment",
+                description="Run data-gated Stage 2 Ridge regression vs baseline comparison on linked analytics snapshots.",
+                input_schema={},
+                output_schema={"status": "str", "promoted": "bool"},
+                handler=lambda _: self._handle_learning(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=25.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="inspect_media",
+                description="Inspect local audio/video file integrity, duration, and streams via ffprobe.",
+                input_schema={"file_path": "str"},
+                output_schema={"status": "str", "duration_sec": "float"},
+                handler=lambda p: self._handle_inspect_media(p),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=15.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="run_youtube_clip_batch",
+                description="Run an autonomous YouTube Shorts clipping & upload batch for a topic/URL.",
+                input_schema={"query_or_url": "str"},
+                output_schema={"status": "str", "uploaded_count": "int"},
+                handler=self._handle_youtube_batch,
+                permission_level=PermissionLevel.AUTONOMOUS,
+                dependencies=["youtube_api", "whisper", "ffmpeg"],
+                timeout_sec=1800.0,
+                requires_heavy_resources=True,
+                recovery_hint="Check network, OAuth token, and RAM/VRAM headroom before retrying.",
+            )
+        )
+
+    @staticmethod
+    def _handle_backup(_: Dict[str, Any]) -> Dict[str, Any]:
+        from src.core.backup_manager import BackupManager
+        return BackupManager().create_backup()
+
+    @staticmethod
+    def _handle_learning() -> Dict[str, Any]:
+        from src.core.learning_brain import LearningBrain
+        return LearningBrain().run_controlled_experiment()
+
+    @staticmethod
+    def _handle_inspect_media(params: Dict[str, Any]) -> Dict[str, Any]:
+        from src.core.multimodal_brain import MultimodalBrain
+        return MultimodalBrain().inspect_media(str(params["file_path"]))
+
+    @staticmethod
+    def _handle_youtube_batch(params: Dict[str, Any]) -> Dict[str, Any]:
+        from agent import AutoClipperAgent
+        agent = AutoClipperAgent(
+            query_or_url=str(params["query_or_url"]),
+            target_clips=int(params.get("target_clips", 1)),
+            upload_after_render=bool(params.get("auto_upload", True)),
+            min_virality_score=int(params.get("min_virality_score", 60)),
+        )
+        return agent.run()
+
+    @staticmethod
+    def _handle_youtube_insights(params: Dict[str, Any]) -> Dict[str, Any]:
+        from src.analytics.channel_insights import ChannelStrategist
+        res = ChannelStrategist().fetch_channel_insights(force_refresh=bool(params.get("force_refresh", False)))
+        return {
+            "connected": res.get("connected", False),
+            "today_youtube_count": res.get("today_youtube_count", 0),
+            "channel": res.get("channel", {}),
+        }

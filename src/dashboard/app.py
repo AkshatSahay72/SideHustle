@@ -1,4 +1,4 @@
-"""Aki Sidehustle - Web Dashboard & Control Center Backend
+"""SideHustle - Web Dashboard & Control Center Backend
 
 FastAPI server providing a live management UI for monitoring, configuring,
 and launching clipping jobs across any niche (GTA 6, podcasts, streams, etc.).
@@ -6,6 +6,7 @@ and launching clipping jobs across any niche (GTA 6, podcasts, streams, etc.).
 
 import os
 import sys
+import json
 import shutil
 import threading
 import time
@@ -31,18 +32,32 @@ from src.utils.config import (
     LOGS_DIR,
     CHROME_PROFILE_DIR
 )
+from contextlib import asynccontextmanager
 from src.utils.logger import logger
-from agent import AutoClipperAgent
+from agent import AutoClipperAgent, PipelinePausedException
+from src.evaluation.viral_classifier import ViralClassifier
+from src.evaluation.benchmark_collector import BenchmarkCollector
+from src.utils.file_cleanup import prune_clip_from_ratings, purge_zero_byte_mp4s
+from src.analytics.channel_insights import ChannelStrategist, load_autopilot_state, save_autopilot_state
+
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    threading.Thread(target=_autopilot_startup_worker, daemon=True).start()
+    yield
 
 app = FastAPI(
-    title="Aki Sidehustle Control Center",
+    title="SideHustle Control Center",
     description="Local-First Autonomous Video Clipping & Multi-Platform Engine",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # Mount output directory for video playback
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+DASHBOARD_CHECKPOINT_FILE = OUTPUT_DIR / "dashboard_checkpoint.json"
+SESSION_STATE_FILE = OUTPUT_DIR / "session_state.json"
 
 # In-memory execution state
 pipeline_state = {
@@ -55,33 +70,111 @@ pipeline_state = {
     "start_time": None,
     "history": [],
     "should_cancel": False,
+    "should_pause": False,
+    "checkpoint": None,
 }
+
+def save_session_state(data: dict):
+    """Persists active session state to disk so progress is never lost."""
+    try:
+        with open(SESSION_STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        logger.warning(f"Could not save session state: {e}")
+
+def load_session_state() -> Optional[dict]:
+    """Loads saved session state from disk."""
+    if not SESSION_STATE_FILE.exists():
+        if DASHBOARD_CHECKPOINT_FILE.exists():
+            try:
+                with open(DASHBOARD_CHECKPOINT_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return None
+    try:
+        with open(SESSION_STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+def save_dashboard_checkpoint(data: dict):
+    save_session_state(data)
+    try:
+        with open(DASHBOARD_CHECKPOINT_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        logger.warning(f"Could not save dashboard checkpoint: {e}")
+
+def load_dashboard_checkpoint() -> Optional[dict]:
+    return load_session_state()
+
+# Load any existing checkpoint or session on startup
+initial_sess = load_session_state()
+if initial_sess:
+    pipeline_state["checkpoint"] = initial_sess
+    pipeline_state["status"] = "paused"
+    pipeline_state["step_name"] = initial_sess.get("step_name", "Paused")
+    s_idx = initial_sess.get("start_stream_idx", initial_sess.get("stream_idx", 1))
+    s_title = initial_sess.get("stream_title", initial_sess.get("next_stream_title", "Candidate Stream"))
+    pipeline_state["details"] = f"Resumable task ready: '{initial_sess.get('query_or_url', 'Task')}' (Stream #{s_idx}: {s_title[:35]}...)"
 
 class RunRequest(BaseModel):
     query_or_url: str
     chunk_seconds: int = 600
-    max_streams: int = 3
+    max_streams: int = 5
     target_clips: int = 1
     auto_upload: bool = False
     active_color: str = "&H00FFFF&"  # Yellow in BGR
+    relentless_goal_mode: bool = True
+    min_virality_score: int = 60
 
-def run_pipeline_thread(req: RunRequest):
+class RateRequest(BaseModel):
+    filename: str
+    number: Optional[int] = None
+    rating: int  # 1 to 10
+    feedback: Optional[str] = ""
+
+def run_pipeline_thread(req: RunRequest, start_stream_idx: int = 1):
     global pipeline_state
     pipeline_state["is_running"] = True
     pipeline_state["should_cancel"] = False
+    pipeline_state["should_pause"] = False
     pipeline_state["current_step"] = 1
     pipeline_state["step_name"] = "Starting"
     pipeline_state["status"] = "in_progress"
-    pipeline_state["details"] = f"Target: {req.query_or_url}"
+    goal_label = "uploaded" if req.auto_upload else "rendered"
+    pipeline_state["details"] = f"Target: {req.query_or_url} (Goal: {req.target_clips} {goal_label} short(s), Min Score: {req.min_virality_score}+)"
     pipeline_state["start_time"] = time.time()
 
-    def progress_callback(step_num: int, step_name: str, status: str, details: str):
+    def progress_callback(step_num: int, step_name: str, status: str, details: str, stream_idx: int = 1, stream_title: str = ""):
         if pipeline_state.get("should_cancel"):
             raise InterruptedError("Pipeline run was manually stopped by user.")
+        if pipeline_state.get("should_pause"):
+            raise PipelinePausedException(step_num, step_name, stream_idx, stream_title)
         pipeline_state["current_step"] = step_num
         pipeline_state["step_name"] = step_name
         pipeline_state["status"] = status
         pipeline_state["details"] = details
+        # Persist session state so sudden stop or closing laptop never loses task context
+        save_session_state({
+            "has_session": True,
+            "query_or_url": req.query_or_url,
+            "chunk_seconds": req.chunk_seconds,
+            "max_streams": req.max_streams,
+            "target_clips": req.target_clips,
+            "relentless_goal_mode": req.relentless_goal_mode,
+            "min_virality_score": req.min_virality_score,
+            "current_step": step_num,
+            "step_name": step_name,
+            "start_stream_idx": stream_idx,
+            "stream_idx": stream_idx,
+            "stream_title": stream_title,
+            "last_step": step_name,
+            "status": "in_progress",
+            "details": details,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        })
 
     try:
         agent = AutoClipperAgent(
@@ -89,24 +182,64 @@ def run_pipeline_thread(req: RunRequest):
             chunk_seconds=req.chunk_seconds,
             max_candidate_streams=req.max_streams,
             target_clips=req.target_clips,
-            upload_after_render=req.auto_upload
+            upload_after_render=req.auto_upload,
+            relentless_goal_mode=req.relentless_goal_mode,
+            min_virality_score=req.min_virality_score
         )
         if hasattr(agent, 'sub_gen'):
             agent.sub_gen.active_color = req.active_color
 
-        result = agent.run(progress_callback=progress_callback)
+        result = agent.run(progress_callback=progress_callback, start_stream_idx=start_stream_idx)
         pipeline_state["last_result"] = result
+        pipeline_state["current_step"] = 6
+        pipeline_state["step_name"] = "Pipeline Complete"
         pipeline_state["status"] = "completed"
+        if pipeline_state.get("start_time"):
+            pipeline_state["last_elapsed_seconds"] = round(time.time() - pipeline_state["start_time"], 1)
+        pipeline_state["checkpoint"] = None
+        if DASHBOARD_CHECKPOINT_FILE.exists():
+            try: DASHBOARD_CHECKPOINT_FILE.unlink()
+            except Exception: pass
+        if SESSION_STATE_FILE.exists():
+            try: SESSION_STATE_FILE.unlink()
+            except Exception: pass
+
         pipeline_state["history"].append({
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "target": req.query_or_url,
             "status": "success",
             "result": result
         })
+    except PipelinePausedException as p_err:
+        logger.info(f"Pipeline paused cleanly by user: {p_err}")
+        pipeline_state["status"] = "paused"
+        pipeline_state["step_name"] = "Paused"
+        next_idx = p_err.stream_idx + 1
+        chk_data = {
+            "has_session": True,
+            "query_or_url": req.query_or_url,
+            "chunk_seconds": req.chunk_seconds,
+            "max_streams": req.max_streams,
+            "target_clips": req.target_clips,
+            "start_stream_idx": next_idx,
+            "last_step": p_err.step_name,
+            "paused_stream": p_err.stream_title,
+            "next_stream_title": f"Stream #{next_idx} or Next Batch Query",
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        pipeline_state["checkpoint"] = chk_data
+        save_dashboard_checkpoint(chk_data)
+        pipeline_state["details"] = f"Job paused at {p_err.step_name}. Next up: Stream #{next_idx}. Click Resume anytime."
     except InterruptedError:
         logger.warning("Pipeline run cancelled by user request.")
         pipeline_state["status"] = "cancelled"
         pipeline_state["details"] = "Job cancelled by user."
+        if SESSION_STATE_FILE.exists():
+            try: SESSION_STATE_FILE.unlink()
+            except Exception: pass
+        if DASHBOARD_CHECKPOINT_FILE.exists():
+            try: DASHBOARD_CHECKPOINT_FILE.unlink()
+            except Exception: pass
     except Exception as e:
         logger.error(f"Error in pipeline run thread: {e}", exc_info=True)
         pipeline_state["status"] = "error"
@@ -119,6 +252,7 @@ def run_pipeline_thread(req: RunRequest):
         })
     finally:
         pipeline_state["is_running"] = False
+        pipeline_state["should_pause"] = False
 
 
 # Favicon generator
@@ -138,7 +272,7 @@ def health_check():
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
-        "app": "Aki Sidehustle Control Center"
+        "app": "SideHustle Control Center"
     }
 
 @app.get("/")
@@ -153,10 +287,13 @@ def get_status():
     elapsed = 0
     if pipeline_state["is_running"] and pipeline_state["start_time"]:
         elapsed = round(time.time() - pipeline_state["start_time"], 1)
+    elif pipeline_state.get("last_elapsed_seconds"):
+        elapsed = pipeline_state["last_elapsed_seconds"]
 
     return {
         **pipeline_state,
         "elapsed_seconds": elapsed,
+        "last_elapsed_seconds": pipeline_state.get("last_elapsed_seconds", 0),
     }
 
 @app.post("/api/run")
@@ -172,6 +309,16 @@ def trigger_run(req: RunRequest):
     thread.start()
     return {"status": "started", "target": req.query_or_url}
 
+@app.post("/api/pause")
+def pause_run():
+    global pipeline_state
+    if not pipeline_state["is_running"]:
+        return {"status": "idle", "message": "No job currently running."}
+
+    pipeline_state["should_pause"] = True
+    pipeline_state["details"] = "Pausing job cleanly after current step..."
+    return {"status": "pausing", "message": "Pause request registered."}
+
 @app.post("/api/cancel")
 def cancel_run():
     global pipeline_state
@@ -181,6 +328,54 @@ def cancel_run():
     pipeline_state["should_cancel"] = True
     pipeline_state["details"] = "Cancelling job..."
     return {"status": "cancelling", "message": "Cancellation request sent."}
+
+@app.get("/api/session")
+def get_session():
+    """Returns the persistent session state for the UI."""
+    sess = load_session_state()
+    if not sess:
+        return {"has_session": False}
+    return sess
+
+@app.post("/api/session/reset")
+def reset_session():
+    """Clears the active session and checkpoint so user can start fresh."""
+    global pipeline_state
+    if SESSION_STATE_FILE.exists():
+        try: SESSION_STATE_FILE.unlink()
+        except Exception: pass
+    if DASHBOARD_CHECKPOINT_FILE.exists():
+        try: DASHBOARD_CHECKPOINT_FILE.unlink()
+        except Exception: pass
+    pipeline_state["checkpoint"] = None
+    pipeline_state["status"] = "ready"
+    pipeline_state["step_name"] = "Idle"
+    pipeline_state["details"] = "Session reset. Ready for a new job."
+    return {"status": "reset", "message": "Session reset successfully."}
+
+@app.post("/api/resume")
+def resume_pipeline():
+    global pipeline_state
+    if pipeline_state["is_running"]:
+        raise HTTPException(status_code=400, detail="A job is already running.")
+
+    sess = load_session_state() or pipeline_state.get("checkpoint") or load_dashboard_checkpoint()
+    if not sess:
+        raise HTTPException(status_code=404, detail="No active or paused session found to resume.")
+
+    target_query = sess.get("query_or_url", TARGET_SEARCH_QUERY)
+    start_stream = sess.get("start_stream_idx", sess.get("stream_idx", 1))
+
+    req = RunRequest(
+        query_or_url=target_query,
+        chunk_seconds=sess.get("chunk_seconds", 600),
+        max_streams=sess.get("max_streams", 3),
+        target_clips=sess.get("target_clips", 1)
+    )
+
+    thread = threading.Thread(target=run_pipeline_thread, args=(req, start_stream), daemon=True)
+    thread.start()
+    return {"status": "resumed", "start_stream_idx": start_stream, "target": target_query}
 
 @app.get("/api/logs")
 def get_logs(limit: int = 150):
@@ -206,6 +401,442 @@ def clear_logs():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to clear logs: {e}")
 
+@app.get("/api/checkpoint")
+def get_checkpoint():
+    sess = load_session_state()
+    chk_file = OUTPUT_DIR / "review_batch" / "checkpoint.json"
+    batch_data = {}
+    if chk_file.exists():
+        try:
+            with open(chk_file, "r", encoding="utf-8") as f:
+                batch_data = json.load(f)
+        except Exception: pass
+
+    has_sess = sess is not None and sess.get("has_session", True)
+    clips = batch_data.get("successful_clips", []) if batch_data else []
+    valid_clips = [c for c in clips if Path(c.get("file_path", "")).exists()]
+
+    return {
+        "exists": has_sess or len(valid_clips) > 0,
+        "has_session": has_sess,
+        "session": sess,
+        "completed": len(valid_clips),
+        "target": batch_data.get("target_count", 5) if batch_data else 5,
+        "active_target": sess.get("query_or_url") if sess else batch_data.get("active_target", "")
+    }
+
+class BatchRequest(BaseModel):
+    count: int = 20
+    query: Optional[str] = None
+    clean_previous: bool = False
+
+@app.post("/api/batch/run")
+def trigger_batch_run(req: BatchRequest = BatchRequest()):
+    global pipeline_state
+    if pipeline_state["is_running"]:
+        raise HTTPException(status_code=400, detail="A job is already running.")
+
+    from scripts.generate_review_batch import generate_batch
+
+    def run_batch_thread():
+        global pipeline_state
+        pipeline_state["is_running"] = True
+        pipeline_state["should_cancel"] = False
+        pipeline_state["current_step"] = 1
+        pipeline_state["step_name"] = "Running 20-Clip Review Batch"
+        pipeline_state["status"] = "in_progress"
+        pipeline_state["details"] = f"Harvesting {req.count} clips across 5 live streams..."
+        pipeline_state["start_time"] = time.time()
+
+        def batch_callback(step: int, step_name: str, details: str, status: str = "in_progress"):
+            global pipeline_state
+            pipeline_state["current_step"] = step
+            pipeline_state["step_name"] = step_name
+            pipeline_state["details"] = details
+            pipeline_state["status"] = status
+
+        try:
+            generate_batch(
+                target_count=req.count,
+                custom_query_or_urls=req.query,
+                clean_previous=req.clean_previous,
+                progress_callback=batch_callback
+            )
+            pipeline_state["status"] = "completed"
+            pipeline_state["details"] = f"Batch of {req.count} shorts generated successfully!"
+        except Exception as err:
+            logger.error(f"Error running batch: {err}")
+            pipeline_state["status"] = "error"
+            pipeline_state["details"] = str(err)
+        finally:
+            pipeline_state["is_running"] = False
+
+    t = threading.Thread(target=run_batch_thread, daemon=True)
+    t.start()
+    return {"status": "started", "target_count": req.count}
+
+@app.post("/api/batch/resume")
+def resume_batch_job(count: int = 20):
+    global pipeline_state
+    if pipeline_state["is_running"]:
+        raise HTTPException(status_code=400, detail="A job is already running.")
+
+    from scripts.generate_review_batch import generate_batch
+
+    def run_batch_thread():
+        global pipeline_state
+        pipeline_state["is_running"] = True
+        pipeline_state["should_cancel"] = False
+        pipeline_state["current_step"] = 1
+        pipeline_state["step_name"] = "Resuming Batch"
+        pipeline_state["status"] = "in_progress"
+        pipeline_state["details"] = f"Resuming {count}-clip batch from saved checkpoint..."
+        pipeline_state["start_time"] = time.time()
+
+        def batch_callback(step: int, step_name: str, details: str, status: str = "in_progress"):
+            global pipeline_state
+            pipeline_state["current_step"] = step
+            pipeline_state["step_name"] = step_name
+            pipeline_state["details"] = details
+            pipeline_state["status"] = status
+
+        try:
+            generate_batch(target_count=count, clean_previous=False, progress_callback=batch_callback)
+            pipeline_state["status"] = "completed"
+            pipeline_state["details"] = f"Batch of {count} clips completed successfully!"
+        except Exception as err:
+            logger.error(f"Error resuming batch: {err}")
+            pipeline_state["status"] = "error"
+            pipeline_state["details"] = str(err)
+        finally:
+            pipeline_state["is_running"] = False
+
+    t = threading.Thread(target=run_batch_thread, daemon=True)
+    t.start()
+    return {"status": "resumed", "target_count": count}
+
+@app.get("/api/upload/eligible")
+def get_eligible_uploads(min_rating: int = 7):
+    from src.upload.daily_publisher import DailyPublisher
+    pub = DailyPublisher()
+    eligible = pub.get_eligible_clips(min_rating=min_rating)
+    return {"eligible": eligible, "count": len(eligible)}
+
+@app.post("/api/upload/daily")
+def trigger_daily_upload(limit: int = 5, min_rating: int = 7):
+    global pipeline_state
+    if pipeline_state["is_running"]:
+        raise HTTPException(status_code=400, detail="Another job is currently running.")
+
+    from src.upload.daily_publisher import DailyPublisher
+
+    def run_upload_thread():
+        global pipeline_state
+        pipeline_state["is_running"] = True
+        pipeline_state["current_step"] = 6
+        pipeline_state["step_name"] = "YouTube Scheduling"
+        pipeline_state["status"] = "in_progress"
+        pipeline_state["details"] = "Publishing top-rated shorts to YouTube Studio..."
+        pipeline_state["start_time"] = time.time()
+        try:
+            pub = DailyPublisher()
+            results = pub.publish_today_batch(limit=limit, min_rating=min_rating)
+            pipeline_state["status"] = "completed"
+            pipeline_state["details"] = f"Scheduled {len(results)} viral short(s) for tonight's US Peak Hours!"
+        except Exception as err:
+            logger.error(f"Error publishing daily batch: {err}")
+            pipeline_state["status"] = "error"
+            pipeline_state["details"] = str(err)
+        finally:
+            pipeline_state["is_running"] = False
+
+    t = threading.Thread(target=run_upload_thread, daemon=True)
+    t.start()
+    return {"status": "started", "message": f"Daily upload job initiated (limit: {limit})."}
+
+REVIEW_DIR = OUTPUT_DIR / "review_batch"
+
+def prune_clip_from_ratings(filename: str, clip_number: Optional[int] = None):
+    """Helper to remove a deleted clip from ratings.json, checkpoint.json and RATING_SHEET.md."""
+    clean_name = Path(filename).name
+    ratings_file = REVIEW_DIR / "ratings.json"
+    chk_file = REVIEW_DIR / "checkpoint.json"
+
+    if ratings_file.exists():
+        try:
+            with open(ratings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            new_data = [
+                c for c in data 
+                if c.get("filename") != clean_name and (clip_number is None or c.get("number") != clip_number)
+            ]
+            if len(new_data) != len(data):
+                with open(ratings_file, "w", encoding="utf-8") as f:
+                    json.dump(new_data, f, indent=2, ensure_ascii=False)
+                try:
+                    from scripts.generate_review_batch import update_rating_files
+                    update_rating_files(new_data)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.warning(f"Could not prune from ratings.json: {e}")
+
+    if chk_file.exists():
+        try:
+            with open(chk_file, "r", encoding="utf-8") as f:
+                chk = json.load(f)
+            if "successful_clips" in chk:
+                chk["successful_clips"] = [
+                    c for c in chk["successful_clips"]
+                    if c.get("filename") != clean_name and (clip_number is None or c.get("number") != clip_number)
+                ]
+                with open(chk_file, "w", encoding="utf-8") as f:
+                    json.dump(chk, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.warning(f"Could not prune from checkpoint.json: {e}")
+
+@app.get("/api/reviews")
+def get_review_clips():
+    """Returns all review batch clips and their ratings. Prunes missing/deleted files automatically."""
+    purge_zero_byte_mp4s()
+    ratings_file = REVIEW_DIR / "ratings.json"
+    clips = []
+    valid_data = []
+    file_pruned = False
+
+    if ratings_file.exists():
+        try:
+            with open(ratings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            for item in data:
+                fn = item.get("filename")
+                fpath_str = item.get("file_path")
+                p = Path(fpath_str) if fpath_str else (REVIEW_DIR / fn if fn else None)
+                if not p or not p.exists():
+                    p = REVIEW_DIR / fn if fn else None
+                if not p or not p.exists():
+                    p = OUTPUT_DIR / fn if fn else None
+
+                # Only include clips where the actual video file exists on disk and is non-empty
+                if p and p.exists() and p.is_file() and p.stat().st_size > 1024:
+                    stat = p.stat()
+                    item["size_mb"] = round(stat.st_size / (1024 * 1024), 2)
+                    item["url"] = f"/api/review-video/{fn}"
+                    clips.append(item)
+                    valid_data.append(item)
+                else:
+                    # File was manually deleted by user or auto-cleaned up post-upload
+                    file_pruned = True
+
+            # If user deleted files manually from disk, keep ratings.json & sheet in sync
+            if file_pruned:
+                logger.info(f"Auto-pruning {len(data) - len(valid_data)} manually deleted video(s) from ratings.json")
+                with open(ratings_file, "w", encoding="utf-8") as f:
+                    json.dump(valid_data, f, indent=2, ensure_ascii=False)
+                try:
+                    from scripts.generate_review_batch import update_rating_files
+                    update_rating_files(valid_data)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.warning(f"Error reading ratings.json: {e}")
+
+    # Also discover any MP4 in review_batch that might not be in ratings.json
+    if REVIEW_DIR.exists():
+        existing_filenames = {c.get("filename") for c in clips}
+        for f in sorted(REVIEW_DIR.glob("*.mp4")):
+            if f.name not in existing_filenames and f.is_file() and f.stat().st_size > 1024:
+                stat = f.stat()
+                clips.append({
+                    "number": len(clips) + 1,
+                    "filename": f.name,
+                    "title": f.name.replace(".mp4", "").replace("_", " "),
+                    "duration_sec": 55.0,
+                    "size_mb": round(stat.st_size / (1024 * 1024), 2),
+                    "url": f"/api/review-video/{f.name}",
+                    "user_rating": None,
+                    "user_feedback": "",
+                    "hook_caption": "Viral Moment",
+                    "reason": "Test clip generated for quality review."
+                })
+    return {"reviews": clips}
+
+@app.get("/api/review-video/{filename}")
+def stream_review_video(filename: str):
+    clean_name = Path(filename).name
+    file_path = REVIEW_DIR / clean_name
+    if not file_path.exists():
+        file_path = OUTPUT_DIR / clean_name
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Review video not found")
+    return FileResponse(file_path, media_type="video/mp4", content_disposition_type="inline")
+
+@app.delete("/api/reviews")
+def clear_all_reviews():
+    """Deletes all test clips, clears ratings.json, checkpoint.json and RATING_SHEET.md."""
+    deleted_count = 0
+    if REVIEW_DIR.exists():
+        for f in list(REVIEW_DIR.glob("*.mp4")):
+            try:
+                f.unlink()
+                deleted_count += 1
+            except Exception as e:
+                logger.warning(f"Could not delete {f}: {e}")
+
+    ratings_file = REVIEW_DIR / "ratings.json"
+    chk_file = REVIEW_DIR / "checkpoint.json"
+    sheet_file = REVIEW_DIR / "RATING_SHEET.md"
+
+    try:
+        with open(ratings_file, "w", encoding="utf-8") as f:
+            json.dump([], f)
+    except Exception:
+        pass
+
+    try:
+        with open(chk_file, "w", encoding="utf-8") as f:
+            json.dump({"successful_clips": [], "current_stream_idx": 0}, f)
+    except Exception:
+        pass
+
+    try:
+        with open(sheet_file, "w", encoding="utf-8") as f:
+            f.write("# SideHustle — Quality Rating & Evaluation Sheet\n\n**Total Clips:** 0 | **Rated:** 0\n\n*No test clips currently in review batch.*")
+    except Exception:
+        pass
+
+    logger.info(f"Cleared all {deleted_count} test clips and reset rating sheets.")
+    return {"status": "cleared", "deleted_count": deleted_count}
+
+@app.delete("/api/review/{identifier}")
+def delete_review_clip(identifier: str):
+    """Deletes a review clip by number or filename and purges rating card permanently."""
+    clip_num = int(identifier) if identifier.isdigit() else None
+    clean_name = Path(identifier).name
+    target_filename = clean_name
+    ratings_file = REVIEW_DIR / "ratings.json"
+
+    if ratings_file.exists():
+        try:
+            with open(ratings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            for c in data:
+                if (clip_num and c.get("number") == clip_num) or c.get("filename") == clean_name:
+                    target_filename = c.get("filename", clean_name)
+                    clip_num = c.get("number", clip_num)
+                    break
+        except Exception:
+            pass
+
+    deleted = False
+    for target_dir in [REVIEW_DIR, OUTPUT_DIR]:
+        candidate_file = target_dir / target_filename
+        if candidate_file.exists() and candidate_file.is_file():
+            try:
+                candidate_file.unlink()
+                deleted = True
+            except Exception as e:
+                logger.error(f"Error removing {candidate_file}: {e}")
+
+    prune_clip_from_ratings(target_filename, clip_number=clip_num)
+    logger.info(f"User deleted review clip #{clip_num} ({target_filename})")
+    return {"status": "deleted", "filename": target_filename, "number": clip_num}
+
+@app.post("/api/rate")
+def submit_rating(req: RateRequest):
+    ratings_file = REVIEW_DIR / "ratings.json"
+    chk_file = REVIEW_DIR / "checkpoint.json"
+
+    if req.rating < 1 or req.rating > 10:
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 10.")
+
+    clean_name = Path(req.filename).name
+
+    # 1. Update ratings.json
+    if ratings_file.exists():
+        try:
+            with open(ratings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            for item in data:
+                if item.get("filename") == clean_name or (req.number and item.get("number") == req.number):
+                    item["user_rating"] = req.rating
+                    if req.feedback:
+                        item["user_feedback"] = req.feedback
+                    break
+            with open(ratings_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"Error updating ratings.json: {e}")
+
+    # 2. Update checkpoint.json if exists
+    if chk_file.exists():
+        try:
+            with open(chk_file, "r", encoding="utf-8") as f:
+                chk = json.load(f)
+            for item in chk.get("successful_clips", []):
+                if item.get("filename") == clean_name or (req.number and item.get("number") == req.number):
+                    item["user_rating"] = req.rating
+                    if req.feedback:
+                        item["user_feedback"] = req.feedback
+                    break
+            with open(chk_file, "w", encoding="utf-8") as f:
+                json.dump(chk, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"Error updating checkpoint.json: {e}")
+
+    # 3. Regenerate RATING_SHEET.md
+    try:
+        from scripts.generate_review_batch import update_rating_files
+        if ratings_file.exists():
+            with open(ratings_file, "r", encoding="utf-8") as f:
+                clips = json.load(f)
+            update_rating_files(clips)
+    except Exception as e:
+        logger.warning(f"Could not update RATING_SHEET.md: {e}")
+
+    return {"status": "success", "filename": clean_name, "rating": req.rating, "feedback": req.feedback}
+
+def get_total_shorts_stats() -> dict:
+    """Calculates total shorts produced (stored locally + scheduled/uploaded to YouTube)."""
+    local_count = 0
+    if OUTPUT_DIR.exists():
+        local_count += len([f for f in OUTPUT_DIR.glob("*.mp4") if f.is_file()])
+    if (OUTPUT_DIR / "review_batch").exists():
+        local_count += len([f for f in (OUTPUT_DIR / "review_batch").glob("*.mp4") if f.is_file()])
+
+    daily_tracker = ROOT_DIR / "logs" / "daily_uploads.json"
+    uploaded_today = 0
+    uploaded_lifetime = 0
+    if daily_tracker.exists():
+        try:
+            with open(daily_tracker, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                today_str = datetime.now().strftime("%Y-%m-%d")
+                uploaded_today = int(d.get(today_str, 0))
+                uploaded_lifetime = int(sum(d.values()))
+        except Exception:
+            pass
+
+    # Prefer live YouTube channel total (if cached/available) over raw tracker sum so deleted videos don't inflate count
+    yt_total = None
+    insights_cache = OUTPUT_DIR / "channel_insights_cache.json"
+    if insights_cache.exists():
+        try:
+            with open(insights_cache, "r", encoding="utf-8") as f:
+                c_data = json.load(f)
+            if c_data.get("connected"):
+                yt_total = c_data.get("channel", {}).get("total_on_channel") or len(c_data.get("videos", []))
+        except Exception:
+            pass
+
+    total_yt = yt_total if yt_total is not None else uploaded_lifetime
+    return {
+        "local_count": local_count,
+        "uploaded_today": uploaded_today,
+        "uploaded_lifetime": total_yt,
+        "total_generated": local_count + total_yt
+    }
+
 @app.get("/api/videos")
 def list_videos():
     videos = []
@@ -218,31 +849,57 @@ def list_videos():
                 "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
                 "url": f"/api/video/{f.name}"
             })
-    return {"videos": videos}
+    stats = get_total_shorts_stats()
+    return {
+        "videos": videos,
+        "total_shorts_count": stats["total_generated"],
+        "uploaded_today": stats["uploaded_today"],
+        "uploaded_lifetime": stats["uploaded_lifetime"],
+        "local_count": stats["local_count"]
+    }
 
 @app.get("/api/video/{filename}")
 def stream_video(filename: str):
-    # Sanitize filename against directory traversal
     clean_name = Path(filename).name
     file_path = OUTPUT_DIR / clean_name
+    if not file_path.exists():
+        file_path = REVIEW_DIR / clean_name
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Video not found")
-    return FileResponse(file_path, media_type="video/mp4", filename=clean_name)
+    return FileResponse(file_path, media_type="video/mp4", content_disposition_type="inline")
 
 @app.delete("/api/video/{filename}")
 def delete_video(filename: str):
     clean_name = Path(filename).name
-    file_path = OUTPUT_DIR / clean_name
-    if not file_path.exists() or not file_path.is_file():
+    deleted = False
+
+    # Check and remove from OUTPUT_DIR / REVIEW_DIR (retry briefly if Windows file handle is closing)
+    lock_error = None
+    for target_p in (OUTPUT_DIR / clean_name, REVIEW_DIR / clean_name):
+        if target_p.exists() and target_p.is_file():
+            for attempt in range(4):
+                try:
+                    target_p.unlink()
+                    deleted = True
+                    break
+                except PermissionError as pe:
+                    lock_error = pe
+                    time.sleep(0.25)
+                except Exception as e:
+                    logger.error(f"Error removing {target_p}: {e}")
+                    lock_error = e
+                    break
+
+    # Remove from ratings.json, checkpoint.json and RATING_SHEET.md
+    prune_clip_from_ratings(clean_name)
+
+    if not deleted:
+        if lock_error:
+            raise HTTPException(status_code=409, detail=f"File is locked by another process: {lock_error}")
         raise HTTPException(status_code=404, detail="Video file not found")
 
-    try:
-        file_path.unlink()
-        logger.info(f"User deleted video file: {clean_name}")
-        return {"status": "deleted", "filename": clean_name}
-    except Exception as e:
-        logger.error(f"Failed to delete video {clean_name}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to delete video: {e}")
+    logger.info(f"User deleted video file: {clean_name}")
+    return {"status": "deleted", "filename": clean_name}
 
 @app.get("/api/system")
 def get_system_metrics():
@@ -268,19 +925,577 @@ def get_system_metrics():
         "chrome_profile_exists": CHROME_PROFILE_DIR.exists()
     }
 
+class CalibrateRequest(BaseModel):
+    query: str = "viral podcast debate and reaction shorts"
+    viral_count: int = 3
+    non_viral_count: int = 3
+
+calibration_state = {
+    "is_calibrating": False,
+    "status": "idle",
+    "details": "Empirical benchmark model loaded",
+    "last_result": None
+}
+
+_cached_viral_classifier = None
+
+def get_cached_classifier():
+    global _cached_viral_classifier
+    if _cached_viral_classifier is None:
+        _cached_viral_classifier = ViralClassifier()
+    return _cached_viral_classifier
+
+@app.get("/api/benchmark/stats")
+def get_benchmark_stats():
+    """Returns real-world YouTube Shorts benchmark metrics and contrastive calibration data."""
+    try:
+        classifier = get_cached_classifier()
+        corpus = classifier.corpus
+        viral_items = [c for c in corpus if c.get("classification") == "VIRAL"]
+        non_viral_items = [c for c in corpus if c.get("classification") == "NON_VIRAL"]
+
+        return {
+            "status": "calibrated",
+            "total_corpus": len(corpus),
+            "viral_count": len(viral_items),
+            "non_viral_count": len(non_viral_items),
+            "viral_wpm_target": round(classifier.viral_wpm_target, 1),
+            "viral_max_latency": round(classifier.viral_max_latency, 2),
+            "viral_min_3s_words": round(classifier.viral_min_3s_words, 1),
+            "viral_max_pause": round(classifier.viral_max_pause, 2),
+            "non_viral_wpm_mean": round(classifier.non_viral_wpm_mean, 1),
+            "non_viral_latency_mean": round(classifier.non_viral_latency_mean, 2),
+            "samples": corpus[:8],
+            "calibration_state": calibration_state
+        }
+    except Exception as e:
+        logger.error(f"Error fetching benchmark stats: {e}")
+        return {
+            "status": "error",
+            "error": str(e),
+            "total_corpus": 0,
+            "calibration_state": calibration_state
+        }
+
+@app.post("/api/benchmark/calibrate")
+def run_benchmark_calibration(req: CalibrateRequest):
+    """Triggers background harvesting of YouTube Shorts to update the empirical benchmark model."""
+    global calibration_state
+    if calibration_state["is_calibrating"]:
+        raise HTTPException(status_code=400, detail="Empirical calibration is already in progress.")
+
+    def calibrate_worker():
+        global calibration_state
+        calibration_state["is_calibrating"] = True
+        calibration_state["status"] = "in_progress"
+        calibration_state["details"] = f"Harvesting & transcribing sample shorts for: '{req.query}'..."
+        try:
+            collector = BenchmarkCollector()
+            corpus = collector.harvest_shorts(
+                query=req.query,
+                viral_count=req.viral_count,
+                non_viral_count=req.non_viral_count
+            )
+            calibration_state["status"] = "completed"
+            calibration_state["details"] = f"Empirical calibration complete! Corpus updated to {len(corpus)} shorts."
+        except Exception as e:
+            logger.error(f"Error during benchmark calibration: {e}")
+            calibration_state["status"] = "error"
+            calibration_state["details"] = str(e)
+        finally:
+            calibration_state["is_calibrating"] = False
+
+    t = threading.Thread(target=calibrate_worker, daemon=True)
+    t.start()
+    return {"status": "started", "query": req.query}
+
+class AutopilotConfigRequest(BaseModel):
+    enabled: Optional[bool] = None
+    daily_target: Optional[int] = None
+    min_virality_score: Optional[int] = None
+    auto_upload: Optional[bool] = None
+
+_AUTOPILOT_LOCK = threading.Lock()
+
+
+def trigger_autopilot_job(force: bool = False) -> Dict[str, Any]:
+    """Checks YouTube channel insights + today's uploads and launches an all-rounder batch if needed."""
+    global pipeline_state
+    with _AUTOPILOT_LOCK:
+        state = load_autopilot_state()
+        if not force and not state.get("enabled", True):
+            return {"status": "disabled", "message": "Autopilot is turned off."}
+        if pipeline_state["is_running"]:
+            return {"status": "busy", "message": "A clipping job is already running."}
+
+        try:
+            from src.core import ResourceManager
+            if ResourceManager().is_emergency_stopped():
+                msg = "Autopilot paused: Emergency stop is active."
+                logger.info(f"[Autopilot] {msg}")
+                return {"status": "paused_emergency_stop", "message": msg}
+        except Exception:
+            pass
+
+        daily_target = int(state.get("daily_target", 3))
+        try:
+            from src.core.mission_controller import DailyMissionController
+            mc = DailyMissionController()
+            cycle = mc.run_cycle(daily_target=daily_target)
+            report = cycle.get("report", {})
+            if cycle.get("action") == "processed_pending_upload":
+                pipeline_state["details"] = f"Processed pending upload job ({report.get('published_today', 0)}/{daily_target} verified)."
+            if not force and report.get("recommended_action") == "goal_met_standby":
+                msg = report.get("reason", f"Daily Goal Met ({report.get('published_today')}/{daily_target}).")
+                pipeline_state["details"] = msg
+                return {"status": "goal_met", "today_done": report.get("published_today", 0), "daily_target": daily_target, "message": msg}
+            if not force and report.get("recommended_action") in ("wait_for_resources", "wait_for_network", "run_light_research_only"):
+                pipeline_state["details"] = report.get("reason", "Waiting for resources.")
+                return {"status": report["recommended_action"], "message": report.get("reason"), "report": report}
+        except Exception as mc_err:
+            logger.debug(f"[MissionController] Pre-flight skipped: {mc_err}")
+
+        from src.upload.youtube_api import YouTubeAPIScheduler
+        local_today = int(YouTubeAPIScheduler().get_today_upload_count() or 0)
+        daily_target = int(state.get("daily_target", 3))
+        if not force and local_today >= daily_target:
+            msg = f"Daily Goal Met ({local_today}/{daily_target} scheduled). Autopilot standing by."
+            pipeline_state["details"] = msg
+            return {"status": "goal_met", "today_done": local_today, "daily_target": daily_target, "message": msg}
+
+        strategist = ChannelStrategist()
+        insights = strategist.fetch_channel_insights(force_refresh=force)
+        today_done = max(
+            int(insights.get("today_youtube_count", 0) or 0),
+            local_today,
+        )
+        remaining = max(0, daily_target - today_done)
+
+        if remaining <= 0 and not force:
+            msg = f"Daily Goal Met ({today_done}/{daily_target} scheduled). Autopilot standing by."
+            logger.info(f"[Autopilot] {msg}")
+            pipeline_state["details"] = msg
+            return {"status": "goal_met", "today_done": today_done, "daily_target": daily_target, "message": msg}
+
+        clips_to_run = remaining if remaining > 0 else 1
+        chosen = strategist.pick_next_autopilot_target(insights)
+        req = RunRequest(
+            query_or_url=chosen["query"],
+            chunk_seconds=CHUNK_DURATION_SECONDS,
+            max_streams=5,
+            target_clips=clips_to_run,
+            auto_upload=bool(state.get("auto_upload", True)),
+            relentless_goal_mode=True,
+            min_virality_score=int(state.get("min_virality_score", 60)),
+        )
+        pipeline_state["is_running"] = True
+        pipeline_state["stop_requested"] = False
+        logger.info(
+            f"[Autopilot] Launching all-rounder batch ({clips_to_run} short(s)) | "
+            f"Niche: {chosen['niche']} | Query: '{chosen['query']}'"
+        )
+        t = threading.Thread(target=run_pipeline_thread, args=(req,), daemon=True)
+        t.start()
+        return {
+            "status": "started",
+            "niche": chosen["niche"],
+            "query": chosen["query"],
+            "reason": chosen.get("reason", ""),
+            "target_clips": clips_to_run,
+            "today_done": today_done,
+            "daily_target": daily_target,
+        }
+
+
+def _autopilot_startup_worker():
+    """Runs after dashboard boot and periodically (every 15 min) auto-fills remaining daily upload quota."""
+    time.sleep(3.5)
+    try:
+        from src.core import CoreIdleWorker
+        CoreIdleWorker(interval_sec=60.0).start()
+    except Exception as cw_err:
+        logger.debug(f"[SideHustleCore] Idle worker init skipped: {cw_err}")
+
+    first_pass = True
+    while True:
+        try:
+            if first_pass and load_session_state():
+                logger.info("[Autopilot] Existing paused session found; skipping initial auto-launch so user can Resume.")
+            else:
+                trigger_autopilot_job(force=False)
+        except Exception as e:
+            logger.warning(f"[Autopilot] Periodic check failed: {e}")
+        first_pass = False
+        time.sleep(900)  # Re-check every 15 minutes for remaining daily slots or new day rollover
+
+@app.get("/api/insights")
+def get_channel_insights():
+    strategist = ChannelStrategist()
+    insights = strategist.fetch_channel_insights(force_refresh=False)
+    from src.analytics.growth_db import GrowthDatabase
+    growth = GrowthDatabase().get_dashboard_growth_metrics(insights.get("videos"))
+    return {**insights, "autopilot": load_autopilot_state(), "growth_intelligence": growth}
+
+@app.post("/api/insights/refresh")
+def refresh_channel_insights():
+    strategist = ChannelStrategist()
+    ChannelStrategist._auth_backoff_until = 0.0
+    insights = strategist.fetch_channel_insights(force_refresh=True)
+    from src.analytics.growth_db import GrowthDatabase
+    growth = GrowthDatabase().get_dashboard_growth_metrics(insights.get("videos"))
+    return {**insights, "autopilot": load_autopilot_state(), "growth_intelligence": growth}
+
+@app.get("/api/growth/intelligence")
+def get_growth_intelligence():
+    from src.analytics.growth_db import GrowthDatabase
+    strategist = ChannelStrategist()
+    insights = strategist.fetch_channel_insights(force_refresh=False)
+    return GrowthDatabase().get_dashboard_growth_metrics(insights.get("videos"))
+
+class WeightsUpdateRequest(BaseModel):
+    viral: Optional[float] = None
+    retention: Optional[float] = None
+    audience_fit: Optional[float] = None
+    audience_identity: Optional[float] = None
+    subscriber: Optional[float] = None
+    originality: Optional[float] = None
+    engagement: Optional[float] = None
+    series: Optional[float] = None
+
+@app.get("/api/growth/weights")
+def get_growth_weights():
+    from src.analytics.growth_db import GrowthDatabase
+    return GrowthDatabase().get_weights()
+
+@app.post("/api/growth/weights")
+def update_growth_weights(req: WeightsUpdateRequest):
+    from src.analytics.growth_db import GrowthDatabase
+    payload = {k: v for k, v in req.model_dump().items() if v is not None}
+    return GrowthDatabase().update_weights(payload, note="Updated via dashboard API")
+
+@app.get("/api/growth/pillars")
+def get_pillar_allocations():
+    from src.analytics.growth_db import GrowthDatabase
+    return GrowthDatabase().get_pillar_allocations()
+
+@app.post("/api/growth/pillars")
+def update_pillar_allocations(allocations: Dict[str, float]):
+    from src.analytics.growth_db import GrowthDatabase
+    return GrowthDatabase().update_pillar_allocations(allocations)
+
+class CoreModeRequest(BaseModel):
+    mode: str
+
+@app.get("/api/core/status")
+def get_core_status():
+    from src.core import ResourceManager, ModelRouter, BackupManager
+    rm = ResourceManager()
+    mr = ModelRouter(rm)
+    can_local, local_reason = rm.can_run_local_llm()
+    return {
+        "resources": rm.get_snapshot(),
+        "ollama": mr.get_ollama_status(),
+        "can_run_local_llm": can_local,
+        "local_llm_reason": local_reason,
+        "last_backup": BackupManager().get_last_backup(),
+    }
+
+@app.post("/api/core/mode")
+def set_core_mode(req: CoreModeRequest):
+    from src.core import ResourceManager
+    rm = ResourceManager()
+    mode = rm.set_mode(req.mode)
+    return {"mode": mode.value, "resources": rm.get_snapshot()}
+
+@app.post("/api/core/emergency-stop")
+def toggle_core_emergency_stop(stopped: bool = True):
+    from src.core import ResourceManager
+    rm = ResourceManager()
+    state = rm.set_emergency_stop(stopped)
+    return {"emergency_stop": state, "mode": rm.get_mode().value}
+
+class MemoryStoreRequest(BaseModel):
+    workspace_id: str = "youtube_sidehustle"
+    memory_type: str = "preference"
+    title: str
+    content: str
+    importance: float = 0.7
+
+@app.get("/api/core/memory")
+def get_core_memory(workspace_id: str = "youtube_sidehustle", q: Optional[str] = None, limit: int = 5):
+    from src.core import MemoryBrain
+    mb = MemoryBrain()
+    summary = mb.get_workspace_summary(workspace_id)
+    results = mb.retrieve_memories(workspace_id, q, limit=limit) if q else {"mode": "summary", "items": []}
+    return {"summary": summary, "retrieval": results}
+
+@app.post("/api/core/memory")
+def post_core_memory(req: MemoryStoreRequest):
+    from src.core import MemoryBrain
+    mb = MemoryBrain()
+    mem_id = mb.store_memory(
+        workspace_id=req.workspace_id,
+        memory_type=req.memory_type,
+        title=req.title,
+        content=req.content,
+        importance=req.importance,
+    )
+    return {"status": "stored", "id": mem_id, "workspace_id": req.workspace_id}
+
+class TaskEnqueueRequest(BaseModel):
+    workspace_id: str = "youtube_sidehustle"
+    skill_name: str
+    payload: Dict[str, Any] = {}
+    priority: int = 5
+    depends_on_task_id: Optional[int] = None
+    dedup_key: Optional[str] = None
+    approved: bool = False
+
+@app.get("/api/core/skills")
+def list_core_skills():
+    from src.core import SkillBrain
+    sb = SkillBrain()
+    return {"skills": sb.list_skills()}
+
+@app.get("/api/core/tasks")
+def list_core_tasks(workspace_id: Optional[str] = None, limit: int = 25):
+    from src.core import TaskScheduler
+    ts = TaskScheduler()
+    return {
+        "tasks": ts.list_tasks(workspace_id=workspace_id, limit=limit),
+        "daily_summary": ts.get_daily_summary(workspace_id=workspace_id),
+    }
+
+@app.post("/api/core/tasks")
+def enqueue_core_task(req: TaskEnqueueRequest):
+    from src.core import TaskScheduler
+    ts = TaskScheduler()
+    return ts.enqueue(
+        workspace_id=req.workspace_id,
+        skill_name=req.skill_name,
+        payload=req.payload,
+        priority=req.priority,
+        depends_on_task_id=req.depends_on_task_id,
+        dedup_key=req.dedup_key,
+        approved=req.approved,
+    )
+
+@app.post("/api/core/tasks/run-next")
+def run_next_core_task(workspace_id: Optional[str] = None):
+    from src.core import SkillBrain, TaskScheduler
+    sb = SkillBrain()
+    ts = TaskScheduler()
+    return ts.run_next_due_task(sb, workspace_id=workspace_id)
+
+class GoalRequest(BaseModel):
+    goal: str
+    workspace_id: str = "youtube_sidehustle"
+    run_immediately: bool = True
+    max_steps: int = 4
+
+@app.post("/api/core/goal")
+def execute_core_goal(req: GoalRequest):
+    from src.core import ExecutiveBrain
+    eb = ExecutiveBrain()
+    return eb.execute_goal(
+        goal=req.goal,
+        workspace_id=req.workspace_id,
+        run_immediately=req.run_immediately,
+        max_steps=req.max_steps,
+    )
+
+class WorkspaceRegisterRequest(BaseModel):
+    workspace_id: str
+    display_name: str
+    description: str = ""
+    status: str = "active"
+    allowed_skills: Optional[List[str]] = None
+    config: Optional[Dict[str, Any]] = None
+
+@app.get("/api/core/workspaces")
+def list_core_workspaces():
+    from src.core import WorkspaceManager
+    wm = WorkspaceManager()
+    return {"workspaces": wm.list_workspaces()}
+
+@app.post("/api/core/workspaces")
+def register_core_workspace(req: WorkspaceRegisterRequest):
+    from src.core import WorkspaceManager
+    wm = WorkspaceManager()
+    return wm.register_workspace(
+        workspace_id=req.workspace_id,
+        display_name=req.display_name,
+        description=req.description,
+        status=req.status,
+        allowed_skills=req.allowed_skills,
+        config=req.config,
+    )
+
+@app.get("/api/core/learning")
+def get_core_learning():
+    from src.core import LearningBrain
+    return LearningBrain().get_status()
+
+@app.post("/api/core/learning/run")
+def run_core_learning(experiment_name: str = "stage2_ridge_views_v1"):
+    from src.core import LearningBrain
+    return LearningBrain().run_controlled_experiment(experiment_name=experiment_name)
+
+@app.post("/api/core/backup")
+def create_core_backup():
+    from src.core import BackupManager
+    return BackupManager().create_backup()
+
+_reauth_in_progress = False
+_reauth_last_url = ""
+_reauth_last_error = ""
+
+@app.post("/api/youtube/reauth")
+def reauth_youtube():
+    """Triggers interactive browser OAuth flow in SideHustle (Profile 2) to refresh token.json."""
+    global _reauth_in_progress, _reauth_last_url, _reauth_last_error
+    from src.upload.youtube_api import YouTubeAPIScheduler, CLIENT_SECRETS_FILE, TOKEN_FILE, SCOPES
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    import socket, webbrowser, subprocess
+
+    if _reauth_in_progress and _reauth_last_url:
+        # Re-open the active auth URL in Profile 2 instead of blocking
+        try:
+            chrome_exe = next(
+                (str(p) for p in (
+                    Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
+                    Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+                ) if p.exists()),
+                None,
+            )
+            if chrome_exe:
+                subprocess.Popen([chrome_exe, "--profile-directory=Profile 2", _reauth_last_url])
+        except Exception:
+            pass
+        return {
+            "status": "already_running",
+            "auth_url": _reauth_last_url,
+            "message": "Re-opened Google OAuth in your SideHustle Chrome profile. Approve access to finish."
+        }
+
+    if not CLIENT_SECRETS_FILE.exists():
+        raise HTTPException(status_code=400, detail="Missing client_secrets.json in project root.")
+
+    _reauth_last_error = ""
+    def _reauth_worker():
+        global _reauth_in_progress, _reauth_last_url, _reauth_last_error
+        _reauth_in_progress = True
+        try:
+            flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRETS_FILE), SCOPES)
+            # Pick free port on localhost
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind(("127.0.0.1", 0))
+                port = s.getsockname()[1]
+
+            chrome_exe = next(
+                (str(p) for p in (
+                    Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
+                    Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
+                    Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+                ) if p.exists()),
+                None,
+            )
+
+            class _SideHustleCaptureBrowser(webbrowser.BaseBrowser):
+                def open(self, url, new=0, autoraise=True):
+                    global _reauth_last_url
+                    _reauth_last_url = url
+                    logger.info(f"[OAuth] Authorization URL ready: {url}")
+                    if chrome_exe:
+                        subprocess.Popen([chrome_exe, "--profile-directory=Profile 2", url])
+                    return True
+
+            webbrowser.register("sidehustle-capture", None, _SideHustleCaptureBrowser())
+            creds = flow.run_local_server(
+                host="localhost",
+                bind_addr="127.0.0.1",
+                port=port,
+                browser="sidehustle-capture",
+                access_type="offline",
+                prompt="consent",
+                timeout_seconds=180,
+            )
+            with open(TOKEN_FILE, "w", encoding="utf-8") as f:
+                f.write(creds.to_json())
+            logger.info("Saved refreshed YouTube API credentials to token.json.")
+            ChannelStrategist._auth_backoff_until = 0.0
+            ChannelStrategist().fetch_channel_insights(force_refresh=True)
+        except Exception as e:
+            _reauth_last_error = str(e)
+            logger.error(f"YouTube re-authentication failed: {e}")
+        finally:
+            _reauth_in_progress = False
+            _reauth_last_url = ""
+
+    threading.Thread(target=_reauth_worker, daemon=True).start()
+    time.sleep(0.5)
+    return {
+        "status": "started",
+        "auth_url": _reauth_last_url,
+        "message": "Opening OAuth in SideHustle Chrome profile. Approve access for akisidehustle@gmail.com."
+    }
+
+@app.get("/api/autopilot")
+def get_autopilot_status():
+    return load_autopilot_state()
+
+@app.post("/api/autopilot")
+def update_autopilot_config(req: AutopilotConfigRequest):
+    state = load_autopilot_state()
+    if req.enabled is not None:
+        state["enabled"] = req.enabled
+    if req.daily_target is not None:
+        state["daily_target"] = max(1, min(10, req.daily_target))
+    if req.min_virality_score is not None:
+        state["min_virality_score"] = max(40, min(95, req.min_virality_score))
+    if req.auto_upload is not None:
+        state["auto_upload"] = req.auto_upload
+    save_autopilot_state(state)
+    return state
+
+@app.post("/api/autopilot/run")
+def run_autopilot_now():
+    return trigger_autopilot_job(force=True)
+
 @app.get("/api/settings")
 def get_settings():
-    from src.upload.youtube_api import TOKEN_FILE, YouTubeAPIScheduler
+    from src.upload.youtube_api import TOKEN_FILE, YouTubeAPIScheduler, MAX_DAILY_UPLOADS
     scheduler = YouTubeAPIScheduler()
     return {
         "target_search_query": TARGET_SEARCH_QUERY,
         "chunk_duration_seconds": CHUNK_DURATION_SECONDS,
         "has_gemini_key": bool(GEMINI_API_KEY and len(GEMINI_API_KEY) > 10),
         "has_youtube_api": TOKEN_FILE.exists(),
-        "channel_name": "Aki SideHustle" if TOKEN_FILE.exists() else None,
+        "channel_name": "SideHustle" if TOKEN_FILE.exists() else None,
         "today_uploads": scheduler.get_today_upload_count(),
-        "max_daily_uploads": 5,
+        "max_daily_uploads": MAX_DAILY_UPLOADS,
     }
+
+
+@app.get("/api/learning/report")
+def get_learning_report():
+    from src.analytics.learning_repo import PersistentLearningRepository
+    return PersistentLearningRepository().generate_learning_report()
+
+
+@app.post("/api/learning/export")
+def export_learning_dataset():
+    from src.analytics.learning_repo import PersistentLearningRepository
+    return PersistentLearningRepository().export_learning_dataset()
+
+
+@app.get("/api/core/mission")
+def get_mission_insight():
+    from src.core.mission_controller import DailyMissionController
+    state = load_autopilot_state()
+    return DailyMissionController().generate_operational_insight_report(
+        daily_target=int(state.get("daily_target", 3))
+    )
 
 # Custom 404 Exception Handler
 @app.exception_handler(404)
@@ -297,7 +1512,7 @@ async def custom_404_handler(request: Request, exc: HTTPException):
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>404 - Page Not Found | Aki Sidehustle</title>
+      <title>404 - Page Not Found | SideHustle</title>
       <link rel="stylesheet" href="https://cdn.tailwindcss.com">
       <style>body {{ background-color: #0B0F17; color: #F3F4F6; font-family: sans-serif; }}</style>
     </head>
@@ -316,6 +1531,6 @@ async def custom_404_handler(request: Request, exc: HTTPException):
 if __name__ == "__main__":
     import uvicorn
     print("\n" + "=" * 60)
-    print(" Aki Sidehustle Dashboard launching at: http://127.0.0.1:8000")
+    print(" SideHustle Dashboard launching at: http://127.0.0.1:8000")
     print("=" * 60 + "\n")
     uvicorn.run("src.dashboard.app:app", host="127.0.0.1", port=8000, reload=False)

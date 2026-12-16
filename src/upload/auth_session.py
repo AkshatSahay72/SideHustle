@@ -1,6 +1,6 @@
 """Helper script to launch an interactive, visible Chrome browser session
 
-using the isolated 'Aki Sidehustle' profile.
+using the isolated 'SideHustle' profile.
 
 Run this ONCE to log into:
 1. YouTube Studio (https://studio.youtube.com)
@@ -29,7 +29,7 @@ def launch_auth_browser():
 
     logger.info(f"Launching isolated Chrome session at: {CHROME_PROFILE_DIR}")
     print("\n" + "=" * 60)
-    print(" Aki Sidehustle - Isolated Browser Authentication")
+    print(" SideHustle - Isolated Browser Authentication")
     print("=" * 60)
     print(f"Profile Directory: {CHROME_PROFILE_DIR}")
     print("\nInstructions:")

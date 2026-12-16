@@ -13,7 +13,7 @@ from src.utils.logger import logger
 
 def sync_chrome_profile(force: bool = False) -> bool:
     """
-    Syncs session state from local Chrome Profile 2 (Aki SideHustle) to `./chrome_profile/Default/`.
+    Syncs session state from local Chrome Profile 2 (SideHustle) to `./chrome_profile/Default/`.
     """
     local_app_data = os.environ.get("LOCALAPPDATA")
     if not local_app_data:

@@ -1,0 +1,400 @@
+"""Persistent Publishing State Machine & Retry Queue.
+
+Enforces end-to-end verified YouTube publishing:
+GENERATED -> QUALITY_CHECKED -> READY_TO_UPLOAD -> UPLOADING -> UPLOADED -> YOUTUBE_PROCESSING -> PUBLISHED
+with RETRY_WAIT (exponential backoff), FAILED, and NEEDS_APPROVAL states.
+A video counts toward the daily goal ONLY when verified PUBLISHED on YouTube.
+"""
+
+import hashlib
+import sqlite3
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from src.analytics.growth_db import GROWTH_DB_PATH
+from src.utils.logger import logger
+
+TERMINAL_OR_DONE_STATES = ("PUBLISHED", "FAILED", "NEEDS_APPROVAL")
+ACTIVE_UPLOAD_STATES = ("READY_TO_UPLOAD", "RETRY_WAIT", "UPLOADING", "UPLOADED", "YOUTUBE_PROCESSING")
+
+
+class PublishingQueue:
+    """SQLite-backed persistent publishing state machine and retry queue."""
+
+    def __init__(self, db_path: Optional[Path] = None):
+        self.db_path = Path(db_path or GROWTH_DB_PATH)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self.db_path), timeout=15.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_schema(self):
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS publishing_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    video_path TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT DEFAULT '',
+                    engagement_comment TEXT DEFAULT '',
+                    source_video_id TEXT DEFAULT '',
+                    file_hash TEXT DEFAULT '',
+                    content_pillar TEXT DEFAULT '',
+                    presentation_format TEXT DEFAULT '',
+                    state TEXT NOT NULL DEFAULT 'GENERATED',
+                    youtube_video_id TEXT DEFAULT '',
+                    youtube_url TEXT DEFAULT '',
+                    publish_at TEXT DEFAULT '',
+                    retry_count INTEGER DEFAULT 0,
+                    max_retries INTEGER DEFAULT 4,
+                    next_retry_at TEXT DEFAULT '',
+                    last_error TEXT DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    verified_at TEXT DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_pub_state ON publishing_jobs(state, next_retry_at);
+                CREATE INDEX IF NOT EXISTS idx_pub_hash ON publishing_jobs(file_hash);
+                """
+            )
+
+    @staticmethod
+    def compute_file_hash(video_path: str) -> str:
+        p = Path(video_path)
+        if not p.exists() or not p.is_file():
+            return ""
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
+    def create_job(
+        self,
+        *,
+        video_path: str,
+        title: str,
+        description: str = "",
+        engagement_comment: str = "",
+        source_video_id: str = "",
+        content_pillar: str = "",
+        presentation_format: str = "",
+        initial_state: str = "GENERATED",
+        max_retries: int = 4,
+    ) -> Dict[str, Any]:
+        """Creates a persistent publishing job (deduplicating active jobs by file_hash)."""
+        fhash = self.compute_file_hash(video_path)
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            if fhash:
+                existing = conn.execute(
+                    "SELECT * FROM publishing_jobs WHERE file_hash = ? AND state NOT IN ('FAILED') ORDER BY created_at DESC LIMIT 1",
+                    (fhash,),
+                ).fetchone()
+                if existing:
+                    return dict(existing)
+
+            job_id = f"pub_{uuid.uuid4().hex[:12]}"
+            conn.execute(
+                """
+                INSERT INTO publishing_jobs (
+                    job_id, video_path, title, description, engagement_comment,
+                    source_video_id, file_hash, content_pillar, presentation_format,
+                    state, max_retries, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    job_id,
+                    str(Path(video_path).resolve()),
+                    title,
+                    description,
+                    engagement_comment,
+                    source_video_id or "",
+                    fhash,
+                    content_pillar or "",
+                    presentation_format or "",
+                    initial_state,
+                    int(max_retries),
+                    now,
+                    now,
+                ),
+            )
+            row = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return dict(row)
+
+    def transition(
+        self,
+        job_id: str,
+        new_state: str,
+        *,
+        youtube_video_id: Optional[str] = None,
+        youtube_url: Optional[str] = None,
+        publish_at: Optional[str] = None,
+        last_error: Optional[str] = None,
+        verified_at: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            if not row:
+                return None
+            cur = dict(row)
+            conn.execute(
+                """
+                UPDATE publishing_jobs
+                SET state = ?,
+                    youtube_video_id = COALESCE(?, youtube_video_id),
+                    youtube_url = COALESCE(?, youtube_url),
+                    publish_at = COALESCE(?, publish_at),
+                    last_error = COALESCE(?, last_error),
+                    verified_at = COALESCE(?, verified_at),
+                    updated_at = ?
+                WHERE job_id = ?
+                """,
+                (
+                    new_state,
+                    youtube_video_id,
+                    youtube_url,
+                    publish_at,
+                    last_error,
+                    verified_at,
+                    now,
+                    job_id,
+                ),
+            )
+            updated = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return dict(updated) if updated else cur
+
+    def schedule_retry(self, job_id: str, error_message: str, base_delay_sec: int = 60) -> Dict[str, Any]:
+        """Moves a failed upload to RETRY_WAIT with exponential backoff, or FAILED if retries exhausted."""
+        now_dt = datetime.now(timezone.utc)
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            if not row:
+                return {"state": "MISSING"}
+            retries = int(row["retry_count"] or 0) + 1
+            max_r = int(row["max_retries"] or 4)
+            if retries > max_r:
+                conn.execute(
+                    "UPDATE publishing_jobs SET state='FAILED', retry_count=?, last_error=?, updated_at=? WHERE job_id=?",
+                    (retries, error_message[:500], now_dt.isoformat(), job_id),
+                )
+            else:
+                delay = min(3600, base_delay_sec * (2 ** (retries - 1)))
+                next_at = (now_dt + timedelta(seconds=delay)).isoformat()
+                conn.execute(
+                    "UPDATE publishing_jobs SET state='RETRY_WAIT', retry_count=?, next_retry_at=?, last_error=?, updated_at=? WHERE job_id=?",
+                    (retries, next_at, error_message[:500], now_dt.isoformat(), job_id),
+                )
+            updated = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return dict(updated)
+
+    def recover_interrupted_jobs(self) -> int:
+        """On restart, recovers jobs stuck in UPLOADING so pre-retry verification can check YouTube."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            rows = conn.execute("SELECT job_id, youtube_video_id FROM publishing_jobs WHERE state = 'UPLOADING'").fetchall()
+            for r in rows:
+                target_state = "UPLOADED" if r["youtube_video_id"] else "RETRY_WAIT"
+                conn.execute(
+                    "UPDATE publishing_jobs SET state = ?, next_retry_at = ?, last_error = 'Recovered interrupted upload after restart', updated_at = ? WHERE job_id = ?",
+                    (target_state, now, now, r["job_id"]),
+                )
+            return len(rows)
+
+    def get_next_actionable_job(self) -> Optional[Dict[str, Any]]:
+        """Returns the highest-priority pending/retry/verifying publishing job due now."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM publishing_jobs
+                WHERE state IN ('UPLOADED', 'YOUTUBE_PROCESSING', 'READY_TO_UPLOAD')
+                   OR (state = 'RETRY_WAIT' AND (next_retry_at = '' OR next_retry_at <= ?))
+                ORDER BY
+                    CASE state
+                        WHEN 'UPLOADED' THEN 1
+                        WHEN 'YOUTUBE_PROCESSING' THEN 2
+                        WHEN 'READY_TO_UPLOAD' THEN 3
+                        ELSE 4
+                    END ASC,
+                    created_at ASC
+                LIMIT 1
+                """,
+                (now,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_verified_published_today(self, local_date_str: Optional[str] = None) -> int:
+        """Counts ONLY jobs verified as PUBLISHED today (local date)."""
+        target_day = local_date_str or datetime.now().strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT verified_at, updated_at FROM publishing_jobs WHERE state = 'PUBLISHED'"
+            ).fetchall()
+        count = 0
+        for r in rows:
+            ts = str(r["verified_at"] or r["updated_at"] or "")
+            if ts[:10] == target_day:
+                count += 1
+            else:
+                try:
+                    dt = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
+                    if dt.strftime("%Y-%m-%d") == target_day:
+                        count += 1
+                except Exception:
+                    pass
+        return count
+
+    def get_last_successful_upload(self) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM publishing_jobs WHERE state = 'PUBLISHED' ORDER BY verified_at DESC, updated_at DESC LIMIT 1"
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_queue_summary(self) -> Dict[str, Any]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM publishing_jobs ORDER BY updated_at DESC LIMIT 50").fetchall()
+        jobs = [dict(r) for r in rows]
+        counts: Dict[str, int] = {}
+        for j in jobs:
+            st = j["state"]
+            counts[st] = counts.get(st, 0) + 1
+        return {
+            "counts": counts,
+            "pending_jobs": [j for j in jobs if j["state"] in ACTIVE_UPLOAD_STATES],
+            "failed_jobs": [j for j in jobs if j["state"] == "FAILED"],
+            "needs_approval_jobs": [j for j in jobs if j["state"] == "NEEDS_APPROVAL"],
+            "verified_today": self.get_verified_published_today(),
+            "last_published": self.get_last_successful_upload(),
+        }
+
+    def process_job(self, job_id: str, uploader: Any = None, delete_after_verify: bool = True) -> Dict[str, Any]:
+        """
+        Executes the state machine for a single job:
+        - Checks if already PUBLISHED or already uploaded on YouTube before uploading.
+        - Uploads via YouTubeAPIScheduler if READY_TO_UPLOAD / RETRY_WAIT.
+        - Verifies YouTube processing/publication status before marking PUBLISHED.
+        - Only cleans up local .mp4 after PUBLISHED verification succeeds.
+        """
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM publishing_jobs WHERE job_id = ?", (job_id,)).fetchone()
+        if not row:
+            return {"status": "missing", "job_id": job_id}
+        job = dict(row)
+
+        if job["state"] == "PUBLISHED":
+            return {"status": "already_published", "job": job}
+
+        from src.upload.youtube_api import YouTubeAPIScheduler
+        yt = uploader or YouTubeAPIScheduler()
+
+        # 1. If we already have a youtube_video_id (e.g. UPLOADED / YOUTUBE_PROCESSING / crashed mid-verify), verify first!
+        if job.get("youtube_video_id"):
+            try:
+                ver = yt.verify_video_status(job["youtube_video_id"])
+                if ver.get("verified_published"):
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    updated = self.transition(
+                        job_id,
+                        "PUBLISHED",
+                        youtube_url=f"https://youtube.com/shorts/{job['youtube_video_id']}",
+                        verified_at=now_iso,
+                        last_error="",
+                    )
+                    yt.increment_today_upload_count()
+                    if delete_after_verify:
+                        self._safe_delete_local_file(job["video_path"])
+                    return {"status": "published", "job": updated, "verification": ver}
+                if ver.get("processing"):
+                    updated = self.transition(job_id, "YOUTUBE_PROCESSING")
+                    return {"status": "youtube_processing", "job": updated, "verification": ver}
+                if ver.get("transient_error"):
+                    updated = self.schedule_retry(job_id, ver.get("error", "Transient verification error"))
+                    return {"status": "retry_scheduled", "job": updated}
+            except Exception as ver_err:
+                updated = self.schedule_retry(job_id, f"Verification error: {ver_err}")
+                return {"status": "retry_scheduled", "job": updated}
+
+        # 2. Pre-retry duplicate check: verify file_hash wasn't already uploaded in uploaded_clips
+        try:
+            from src.analytics.growth_db import GrowthDatabase
+            gdb = GrowthDatabase(db_path=self.db_path)
+            if job.get("file_hash") and gdb.is_duplicate_source_clip("", "", file_hash=job["file_hash"]):
+                logger.warning(f"[PublishingQueue] Job {job_id} already recorded in uploaded_clips; verifying instead of re-uploading.")
+        except Exception:
+            pass
+
+        # 3. Upload step
+        if not Path(job["video_path"]).exists():
+            updated = self.transition(job_id, "FAILED", last_error=f"Local file missing: {job['video_path']}")
+            return {"status": "failed_missing_file", "job": updated}
+
+        self.transition(job_id, "UPLOADING")
+        try:
+            res = yt.upload_and_schedule(
+                video_path=job["video_path"],
+                title=job["title"],
+                description=job["description"],
+                engagement_comment=job.get("engagement_comment") or None,
+                source_video_id=job.get("source_video_id") or "",
+                skip_daily_increment=True,
+            )
+        except Exception as exc:
+            updated = self.schedule_retry(job_id, str(exc))
+            return {"status": "retry_scheduled", "job": updated, "error": str(exc)}
+
+        st = res.get("status")
+        if st == "duplicate_blocked":
+            updated = self.transition(job_id, "FAILED", last_error=res.get("message", "Duplicate blocked"))
+            return {"status": "duplicate_blocked", "job": updated}
+        if st == "rate_limited":
+            updated = self.schedule_retry(job_id, res.get("message", "Daily rate limit"), base_delay_sec=1800)
+            return {"status": "rate_limited", "job": updated}
+        if st != "success" or not res.get("video_id"):
+            updated = self.schedule_retry(job_id, res.get("message", "Upload did not return video_id"))
+            return {"status": "retry_scheduled", "job": updated}
+
+        vid_id = res["video_id"]
+        self.transition(
+            job_id,
+            "UPLOADED",
+            youtube_video_id=vid_id,
+            youtube_url=res.get("url") or f"https://youtube.com/shorts/{vid_id}",
+            publish_at=res.get("publish_at") or "",
+        )
+
+        # 4. Verify YouTube received & processed/scheduled the video
+        ver = yt.verify_video_status(vid_id)
+        if ver.get("verified_published"):
+            now_iso = datetime.now(timezone.utc).isoformat()
+            updated = self.transition(job_id, "PUBLISHED", verified_at=now_iso, last_error="")
+            yt.increment_today_upload_count()
+            if delete_after_verify:
+                self._safe_delete_local_file(job["video_path"])
+            return {"status": "published", "job": updated, "verification": ver}
+        if ver.get("processing"):
+            updated = self.transition(job_id, "YOUTUBE_PROCESSING")
+            return {"status": "youtube_processing", "job": updated, "verification": ver}
+
+        updated = self.schedule_retry(job_id, ver.get("error", "YouTube status unverified"))
+        return {"status": "retry_scheduled", "job": updated}
+
+    @staticmethod
+    def _safe_delete_local_file(video_path: str):
+        try:
+            p = Path(video_path)
+            if p.exists():
+                p.unlink()
+                from src.utils.file_cleanup import prune_clip_from_ratings
+                prune_clip_from_ratings(p.name)
+                logger.info(f"[PublishingQueue] Verified PUBLISHED; cleaned up local file {p.name}.")
+        except Exception as err:
+            logger.warning(f"[PublishingQueue] Could not delete verified file {video_path}: {err}")

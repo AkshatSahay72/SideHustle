@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from src.utils.config import LOGS_DIR
 
-def setup_logger(name: str = "AkiSidehustle") -> logging.Logger:
+def setup_logger(name: str = "SideHustle") -> logging.Logger:
     logger = logging.getLogger(name)
     if logger.hasHandlers():
         return logger

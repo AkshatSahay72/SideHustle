@@ -1,10 +1,13 @@
-"""Aki Sidehustle - Dashboard Launcher
+"""SideHustle - Dashboard Launcher
 
 Run this script to start the Web Control Center:
     python run_dashboard.py
 """
 
 import sys
+import time
+import webbrowser
+import threading
 import uvicorn
 from pathlib import Path
 
@@ -12,13 +15,13 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
 
-if __name__ == "__main__":
-    print("\n" + "=" * 65)
-    print("   AKI SIDEHUSTLE - AUTOCLIPPER CONTROL CENTER")
-    print("=" * 65)
-    print(" > Open your browser at: http://127.0.0.1:8000")
-    print(" > GPU: NVIDIA RTX 3050 6GB Laptop GPU (CUDA Float16)")
-    print(" > Profile: ./chrome_profile/ (Isolated)")
-    print("=" * 65 + "\n")
+def open_browser():
+    time.sleep(1.2)
+    try:
+        webbrowser.open("http://127.0.0.1:8000")
+    except Exception:
+        pass
 
-    uvicorn.run("src.dashboard.app:app", host="127.0.0.1", port=8000, reload=False)
+if __name__ == "__main__":
+    from cli import launch_dashboard
+    launch_dashboard(open_tab=True)

@@ -1,14 +1,14 @@
-# Aki Sidehustle - Windows Task Scheduler Setup
+# SideHustle - Windows Task Scheduler Setup
 # Registers a daily 2:00 AM task to automatically run agent.py
 
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = (Resolve-Path "$PSScriptRoot\..").Path
 $BatchFile = Join-Path $ProjectRoot "scripts\run_nightly.bat"
-$TaskName = "AkiSidehustleNightly"
+$TaskName = "SideHustleNightly"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " Aki Sidehustle - Windows Task Scheduler Registration" -ForegroundColor Yellow
+Write-Host " SideHustle - Windows Task Scheduler Registration" -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "Project Directory: $ProjectRoot"
 Write-Host "Target Script:     $BatchFile"

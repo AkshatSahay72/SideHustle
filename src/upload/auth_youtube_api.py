@@ -15,7 +15,7 @@ from src.upload.youtube_api import YouTubeAPIScheduler, CLIENT_SECRETS_FILE, TOK
 
 def authenticate():
     print("\n" + "=" * 65)
-    print("   AKI SIDEHUSTLE - YOUTUBE DATA API V3 AUTHORIZATION")
+    print("   SIDEHUSTLE - YOUTUBE DATA API V3 AUTHORIZATION")
     print("=" * 65)
 
     if not CLIENT_SECRETS_FILE.exists():
@@ -31,11 +31,11 @@ def authenticate():
         return
 
     print(f"\n[+] Found '{CLIENT_SECRETS_FILE.name}'.")
-    print("[*] Launching browser to authorize 'Aki Sidehustle' channel...")
+    print("[*] Launching browser to authorize 'SideHustle' channel...")
 
     scheduler = YouTubeAPIScheduler()
     try:
-        service = scheduler.get_authenticated_service()
+        service = scheduler.get_authenticated_service(allow_interactive=True)
         # Verify access by fetching channel info
         request = service.channels().list(part="snippet", mine=True)
         response = request.execute()
