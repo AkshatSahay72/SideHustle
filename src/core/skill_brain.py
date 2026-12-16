@@ -238,6 +238,59 @@ class SkillBrain:
                 recovery_hint="Check network, OAuth token, and RAM/VRAM headroom before retrying.",
             )
         )
+        self.register(
+            SkillDefinition(
+                name="vyro_discover_campaigns",
+                description="Run Vyro campaign discovery via authorized feed/inbox and monitor deadlines & budgets.",
+                input_schema={},
+                output_schema={"status": "str", "active_campaigns": "int"},
+                handler=lambda _: self._handle_vyro_discover(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="vyro_rank_opportunities",
+                description="Evaluate and rank Vyro campaigns by realistic earnings per hour, India compatibility, and eligibility.",
+                input_schema={},
+                output_schema={"ranked": "list"},
+                handler=lambda _: self._handle_vyro_rank(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=20.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="vyro_run_cycle",
+                description="Execute an autonomous Vyro production/compliance/recovery cycle respecting resource limits.",
+                input_schema={"allow_heavy": "bool"},
+                output_schema={"status": "str"},
+                handler=self._handle_vyro_cycle,
+                permission_level=PermissionLevel.AUTONOMOUS,
+                dependencies=["whisper", "ffmpeg"],
+                timeout_sec=1200.0,
+                requires_heavy_resources=True,
+            )
+        )
+
+    @staticmethod
+    def _handle_vyro_discover() -> Dict[str, Any]:
+        from src.vyro.discovery import VyroCampaignDiscovery
+        return VyroCampaignDiscovery().run_discovery_cycle()
+
+    @staticmethod
+    def _handle_vyro_rank() -> Dict[str, Any]:
+        from src.vyro.intelligence import VyroOpportunityIntelligence
+        return {"ranked": VyroOpportunityIntelligence().rank_campaigns(status="active")}
+
+    @staticmethod
+    def _handle_vyro_cycle(params: Dict[str, Any]) -> Dict[str, Any]:
+        from src.vyro.pipeline import VyroPipelineOrchestrator
+        return VyroPipelineOrchestrator().run_autonomous_cycle(
+            allow_heavy_production=bool(params.get("allow_heavy", True)),
+            max_jobs_per_cycle=int(params.get("max_jobs", 1)),
+        )
 
     @staticmethod
     def _handle_backup(_: Dict[str, Any]) -> Dict[str, Any]:

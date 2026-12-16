@@ -228,6 +228,7 @@
                 <a href="#benchmark-section" class="sh-nav-link">Benchmarks</a>
                 <a href="#review-section" class="sh-nav-link">Queue</a>
                 <a href="#gallery-section" class="sh-nav-link">Output</a>
+                <a href="#vyro-section" class="sh-nav-link">Vyro</a>
                 <a href="#logs-section" class="sh-nav-link">Logs</a>
             </nav>
 
@@ -1207,6 +1208,63 @@
                 class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-4 font-mono text-xs text-[#A1A1AA] h-64 overflow-y-auto space-y-1 focus:outline-none"
                 tabindex="0" aria-label="Live logs output" role="log" aria-live="polite">
                 <p class="text-[#737373]">Waiting for pipeline log stream...</p>
+            </div>
+        </section>
+
+        <!-- Vyro Autonomous Campaigns Section -->
+        <section id="vyro-section" class="bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#262626] pb-4">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h2 class="text-base font-semibold tracking-tight text-[#EDEDED]">Vyro Autonomous Campaigns</h2>
+                        <span id="vyro-status-badge" class="px-2 py-0.5 rounded-[4px] text-[10px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA]">ISOLATED</span>
+                    </div>
+                    <p class="text-xs text-[#737373]">Independent creator campaign discovery, compliance, publishing, and Whop payout tracking (separate from personal YouTube channel).</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="importVyroCampaignPrompt()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] cursor-pointer transition-colors duration-150 ease-out">Import Brief</button>
+                    <button type="button" onclick="runVyroCycle()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] cursor-pointer transition-colors duration-150 ease-out">Run Vyro Cycle</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Active Campaigns</div>
+                    <div id="vyro-active-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Ready / Under Review</div>
+                    <div id="vyro-queue-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Approved / Rejected</div>
+                    <div id="vyro-review-ratio" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Verified Views</div>
+                    <div id="vyro-verified-views" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Pending / Approved</div>
+                    <div id="vyro-earnings-pending-approved" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Actual Payouts</div>
+                    <div id="vyro-actual-payouts" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+            </div>
+
+            <div id="vyro-blockers-box" class="hidden bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3 text-xs text-[#A1A1AA] space-y-1"></div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="space-y-3">
+                    <div class="text-xs font-medium text-[#A1A1AA]">Campaign Opportunities &amp; Deadlines</div>
+                    <div id="vyro-campaigns-list" class="space-y-2 text-xs text-[#737373]">Loading Vyro campaigns...</div>
+                </div>
+                <div class="space-y-3">
+                    <div class="text-xs font-medium text-[#A1A1AA]">Production, Submissions &amp; Status</div>
+                    <div id="vyro-jobs-list" class="space-y-2 text-xs text-[#737373]">Loading Vyro jobs...</div>
+                </div>
             </div>
         </section>
     </main>
@@ -2599,6 +2657,125 @@
             }
         }
 
+        async function fetchVyroStatus() {
+            try {
+                const res = await fetch('/api/vyro/status');
+                if (!res.ok) return;
+                const data = await res.json();
+                const snap = data.snapshot || {};
+                const earn = snap.earnings || {};
+
+                const el = id => document.getElementById(id);
+                if (el('vyro-active-count')) el('vyro-active-count').innerText = `${snap.active_campaigns ?? 0} (${snap.pending_authorization ?? 0} auth)`;
+                if (el('vyro-queue-count')) el('vyro-queue-count').innerText = `${snap.ready_to_publish ?? 0} / ${snap.under_review ?? 0}`;
+                if (el('vyro-review-ratio')) el('vyro-review-ratio').innerText = `${snap.approved ?? 0} / ${snap.rejected ?? 0}`;
+                if (el('vyro-verified-views')) el('vyro-verified-views').innerText = Number(earn.total_verified_views || 0).toLocaleString();
+                if (el('vyro-earnings-pending-approved')) el('vyro-earnings-pending-approved').innerText = `$${Number(earn.pending_earnings_usd || 0).toFixed(2)} / $${Number(earn.approved_earnings_usd || 0).toFixed(2)}`;
+                if (el('vyro-actual-payouts')) el('vyro-actual-payouts').innerText = `$${Number(earn.actual_payout_usd || 0).toFixed(2)}`;
+
+                const blockersBox = el('vyro-blockers-box');
+                const blockers = snap.blockers || [];
+                if (blockersBox) {
+                    if (blockers.length > 0) {
+                        blockersBox.classList.remove('hidden');
+                        blockersBox.innerHTML = blockers.map(b => `<div>• ${escapeHtml(b)}</div>`).join('');
+                    } else {
+                        blockersBox.classList.add('hidden');
+                        blockersBox.innerHTML = '';
+                    }
+                }
+
+                const cList = el('vyro-campaigns-list');
+                const camps = data.campaigns || [];
+                if (cList) {
+                    if (camps.length === 0) {
+                        cList.innerHTML = '<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#737373]">No Vyro campaigns imported yet. Click Import Brief or configure VYRO_FEED_URL.</div>';
+                    } else {
+                        cList.innerHTML = camps.slice(0, 8).map(c => {
+                            const authBtn = c.authorization_status !== 'authorized'
+                                ? `<button type="button" onclick="authorizeVyroCampaign('${escapeHtml(c.campaign_id)}')" class="px-2 py-1 rounded-[4px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] cursor-pointer">Authorize</button>`
+                                : `<span class="text-[11px] font-mono text-[#A1A1AA]">AUTHORIZED</span>`;
+                            const licWarn = c.unusual_license_flag ? '<span class="text-[10px] font-mono text-[#F59E0B] ml-2">[UNUSUAL LICENSE]</span>' : '';
+                            return `<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-medium text-[#EDEDED] truncate">${escapeHtml(c.title)}${licWarn}</div>
+                                    <div class="text-[11px] text-[#737373] font-mono tabular-nums">$${Number(c.cpm_usd || 0).toFixed(2)} CPM • $${Number(c.remaining_budget_usd || 0).toFixed(0)} left • Score ${Number(c.opportunity_score || 0).toFixed(0)} • ${escapeHtml(c.eligibility_status || 'unknown')}</div>
+                                </div>
+                                <div class="flex-shrink-0">${authBtn}</div>
+                            </div>`;
+                        }).join('');
+                    }
+                }
+
+                const jList = el('vyro-jobs-list');
+                const jobs = data.jobs || [];
+                if (jList) {
+                    if (jobs.length === 0) {
+                        jList.innerHTML = '<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#737373]">No Vyro clip jobs yet.</div>';
+                    } else {
+                        jList.innerHTML = jobs.slice(0, 8).map(j => `
+                            <div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-medium text-[#EDEDED] truncate">${escapeHtml(j.title || j.job_id)}</div>
+                                    <div class="text-[11px] text-[#737373] font-mono">${escapeHtml(j.platform)} • ${escapeHtml(j.state)}</div>
+                                </div>
+                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#A1A1AA]">${escapeHtml(j.submission_id || j.job_id)}</span>
+                            </div>
+                        `).join('');
+                    }
+                }
+            } catch (e) {
+                console.debug('Vyro status fetch skipped:', e);
+            }
+        }
+
+        async function runVyroCycle() {
+            try {
+                const res = await fetch('/api/vyro/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({allow_heavy: true})});
+                const data = await res.json();
+                showToast('Vyro Cycle', `Status: ${data.status || 'done'}`, 'info');
+                fetchVyroStatus();
+            } catch (e) {
+                showToast('Vyro Error', String(e), 'error');
+            }
+        }
+
+        async function authorizeVyroCampaign(campaignId) {
+            try {
+                const res = await fetch(`/api/vyro/campaigns/${encodeURIComponent(campaignId)}/authorize`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({authorized: true, notes: 'Explicitly authorized from dashboard'})
+                });
+                if (res.ok) {
+                    showToast('Campaign Authorized', `Authorized ${campaignId} for autonomous production.`, 'success');
+                    fetchVyroStatus();
+                }
+            } catch (e) {
+                showToast('Authorization Failed', String(e), 'error');
+            }
+        }
+
+        async function importVyroCampaignPrompt() {
+            const raw = window.prompt('Paste Vyro campaign JSON object or array:');
+            if (!raw) return;
+            try {
+                const parsed = JSON.parse(raw);
+                const body = Array.isArray(parsed) ? {campaigns: parsed} : (parsed.campaigns ? parsed : {campaigns: [parsed]});
+                const res = await fetch('/api/vyro/campaigns/import', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(body)
+                });
+                if (res.ok) {
+                    showToast('Vyro Brief Imported', 'Campaign evaluated and added to Vyro queue.', 'success');
+                    fetchVyroStatus();
+                }
+            } catch (e) {
+                showToast('Invalid JSON', String(e), 'error');
+            }
+        }
+
         function init() {
             validateInputType(document.getElementById('target-query').value);
             fetchSettings();
@@ -2609,6 +2786,7 @@
             fetchReviewClips();
             fetchLogs();
             fetchStatus();
+            fetchVyroStatus();
             checkCheckpoint();
 
             setInterval(fetchStatus, 2000);
@@ -2619,6 +2797,7 @@
             setInterval(fetchBenchmarkStats, 8000);
             setInterval(fetchReviewClips, 8000);
             setInterval(fetchSystemMetrics, 15000);
+            setInterval(fetchVyroStatus, 15000);
             setInterval(checkCheckpoint, 5000);
         }
 

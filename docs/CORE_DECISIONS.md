@@ -18,3 +18,4 @@
 
 - **2026-12-16 — Preserve Missing Analytics Metrics as `None`:** `ChannelGrowthAnalyzer` never treats missing YouTube Analytics fields (`returning_viewers`, `stayed_to_watch_pct`, `shares`) as `0`; normalized per-1K rates return `None` when underlying data is unavailable.
 - **2026-12-16 — YPP Thresholds vs Approval:** `compute_ypp_progress` tracks official 500-sub/3K-hr/3M-Shorts and 1K-sub/4K-hr/10M-Shorts eligibility thresholds while explicitly noting YouTube's manual/policy originality review.
+- **2026-12-16 — Vyro Terms-Compliant Automation Boundary:** Because Vyro (`vyro.com`) provides no public creator API and prohibits unauthorized scraping or bot submissions, campaign discovery uses authorized feeds or assisted JSON/brief imports, India accounts automatically exclude TikTok, and payouts/unusual perpetual licenses require explicit user authorization.

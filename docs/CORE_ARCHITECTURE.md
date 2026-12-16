@@ -29,3 +29,4 @@ SideHustle/
 ## Architectural Boundary
 - `src/core/` is **workspace-agnostic**. It must not import YouTube-specific upload or video-cropping logic.
 - `agent.py` and `src/analytics|evaluation|upload/...` represent **Workspace 1 (`youtube_sidehustle`)** and consume `src/core/` services.
+- `src/vyro/` represents **Workspace 2 (`vyro_campaigns`)**, reusing `src/core/`, `src/ingest/`, `src/transcribe/`, `src/highlight/`, `src/subtitles/`, and `src/render/` while maintaining strict isolation in `logs/vyro_pipeline.db` and `output/vyro/`.

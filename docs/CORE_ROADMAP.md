@@ -140,3 +140,17 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 2. [x] **10-Category Hook Library & Controlled Experiments (`HOOK_LIBRARY`, `content_experiments`):** Tracks hypothesis, variable, control vs test, sample size, confidence, confounding factors, and retest flag; preserves failed experiments.
 3. [x] **10-Point Pre-Production & Growth Scorecard (`evaluate_pre_production`, `compute_growth_scorecard`):** Transparent metrics + mandatory compliance/copyright gates.
 4. [x] **YPP Monetization Eligibility Tracker (`compute_ypp_progress`, `GET /api/growth/analyzer`):** Tracks official 500-sub / 1,000-sub YPP thresholds and explicitly distinguishes threshold eligibility from actual YPP approval.
+
+---
+
+## Autonomous Vyro Pipeline (`Tested` — Isolated Workspace `vyro_campaigns`)
+
+- [x] **Phase 1 — Official Integration & Feasibility Investigation (`src/vyro/feasibility.py`, `docs/VYRO_FEASIBILITY.md`):** Documented Vyro creator terms, India platform compatibility (TikTok excluded; YouTube Shorts, Instagram Reels Business, X supported), Whop $10/7-day payouts, 5,000-view per-post threshold, and A/B/C Capability Matrix.
+- [x] **Phase 2 — Campaign Discovery & Snapshots (`src/vyro/discovery.py`):** Authorized feed URL (`VYRO_FEED_URL`) + assisted JSON/brief import (`logs/vyro_campaign_inbox.json`), deadline/budget/closure monitoring, and historical snapshot diffing.
+- [x] **Phase 3 — Opportunity Intelligence (`src/vyro/intelligence.py`):** Realistic ROI/hour ranking across 13 factors; detects unusual perpetual/irrevocable licenses and gates participation on explicit user authorization.
+- [x] **Phase 4 — Clip Production Integration (`src/vyro/producer.py`):** Reuses SideHustle ingest/transcribe/highlight/subtitle/render modules under campaign brief rules with zero personal channel branding and source-file preservation under `output/vyro/<campaign_id>/`.
+- [x] **Phase 5 — Campaign Compliance Engine (`src/vyro/compliance.py`):** 10-point compliance report (source permissions, FTC disclosures, branding isolation, restricted claims, duration, 5/24h cap, isolated account identity); pauses unclear/high-risk clips in `PAUSED_APPROVAL`.
+- [x] **Phase 6 — Publishing & Submission Manager (`src/vyro/publisher.py`):** Isolated Vyro account selection, `collab` pre-posting review gate, live URL verification, and assisted/verified Vyro submission tracking.
+- [x] **Phase 7 — Performance & Earnings Tracking (`src/vyro/db.py`):** Independent per-campaign tracking distinguishing estimates, pending earnings, approved earnings, available balance, and user-authorized Whop payouts.
+- [x] **Phase 8 — Autonomous Scheduling & Recovery (`src/vyro/pipeline.py`, `src/core/mission_controller.py`):** 17-state persistent queue, exponential-backoff retries, duplicate `file_hash` prevention, and personal channel daily-goal protection.
+- [x] **Phase 9 — Dashboard & Shared Learning (`src/vyro/learning.py`, `/api/vyro/*`, `#vyro-section`):** Dedicated Vyro dashboard section and isolated learning analytics.

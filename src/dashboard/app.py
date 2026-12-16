@@ -1508,6 +1508,142 @@ def get_growth_analyzer():
         shorts_views_90d=int(ch.get("total_views") or 0),
     )
 
+
+# --- Vyro Autonomous Pipeline Endpoints ---
+
+@app.get("/api/vyro/status")
+def get_vyro_status():
+    from src.vyro.feasibility import get_capability_matrix
+    from src.vyro.pipeline import VyroPipelineOrchestrator
+
+    orch = VyroPipelineOrchestrator()
+    return {
+        "snapshot": orch.get_status_snapshot(),
+        "campaigns": orch.db.list_campaigns(limit=50),
+        "ranked": orch.intelligence.rank_campaigns(status="active"),
+        "jobs": orch.db.list_jobs(limit=50),
+        "feasibility": get_capability_matrix(),
+    }
+
+
+@app.post("/api/vyro/campaigns/import")
+def import_vyro_campaigns(payload: Dict[str, Any]):
+    from src.vyro.discovery import VyroCampaignDiscovery
+    from src.vyro.intelligence import VyroOpportunityIntelligence
+
+    items = payload.get("campaigns") if isinstance(payload, dict) else None
+    if items is None and isinstance(payload, dict) and payload.get("title"):
+        items = [payload]
+    if not items:
+        raise HTTPException(status_code=400, detail="Provide 'campaigns' list or a campaign object.")
+    disc = VyroCampaignDiscovery()
+    res = disc.ingest_campaigns(items, source="assisted_import")
+    ranked = VyroOpportunityIntelligence(db=disc.db).rank_campaigns(status="active")
+    return {"ingest": res, "ranked": ranked}
+
+
+@app.post("/api/vyro/campaigns/{campaign_id}/authorize")
+def authorize_vyro_campaign(campaign_id: str, payload: Dict[str, Any]):
+    from src.vyro.db import VyroDatabase
+
+    db = VyroDatabase()
+    authorized = bool(payload.get("authorized", True))
+    notes = str(payload.get("notes", ""))
+    camp = db.authorize_campaign(campaign_id, authorized=authorized, notes=notes)
+    if not camp:
+        raise HTTPException(status_code=404, detail="Campaign not found.")
+    return camp
+
+
+@app.post("/api/vyro/accounts")
+def register_vyro_account(payload: Dict[str, Any]):
+    from src.vyro.db import VyroDatabase
+
+    platform = str(payload.get("platform") or "").strip().lower()
+    handle = str(payload.get("handle") or "").strip()
+    if not platform or not handle:
+        raise HTTPException(status_code=400, detail="platform and handle are required.")
+    return VyroDatabase().register_account(
+        platform=platform,
+        handle=handle,
+        region=str(payload.get("region") or "IN"),
+        is_business_account=bool(payload.get("is_business_account", True)),
+        authorized=bool(payload.get("authorized", False)),
+        token_path=str(payload.get("token_path") or ""),
+    )
+
+
+@app.post("/api/vyro/run")
+def run_vyro_cycle(payload: Optional[Dict[str, Any]] = None):
+    from src.vyro.pipeline import VyroPipelineOrchestrator
+
+    body = payload or {}
+    return VyroPipelineOrchestrator().run_autonomous_cycle(
+        allow_heavy_production=bool(body.get("allow_heavy", True)),
+        max_jobs_per_cycle=int(body.get("max_jobs", 1)),
+    )
+
+
+@app.post("/api/vyro/jobs/{job_id}/confirm-publish")
+def confirm_vyro_publish(job_id: str, payload: Dict[str, Any]):
+    from src.vyro.publisher import VyroPublishingManager
+
+    try:
+        return VyroPublishingManager().confirm_live_post(
+            job_id=job_id,
+            published_url=str(payload.get("published_url") or ""),
+            platform_post_id=str(payload.get("platform_post_id") or ""),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/vyro/jobs/{job_id}/confirm-submission")
+def confirm_vyro_submission(job_id: str, payload: Dict[str, Any]):
+    from src.vyro.publisher import VyroPublishingManager
+
+    try:
+        return VyroPublishingManager().confirm_vyro_submission(
+            job_id=job_id,
+            submission_id=str(payload.get("submission_id") or ""),
+            status=str(payload.get("status") or "UNDER_REVIEW"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/vyro/jobs/{job_id}/performance")
+def update_vyro_performance(job_id: str, payload: Dict[str, Any]):
+    from src.vyro.publisher import VyroPublishingManager
+
+    try:
+        return VyroPublishingManager().update_performance_and_earnings(
+            job_id=job_id,
+            verified_views=int(payload.get("verified_views", 0)),
+            approval_status=str(payload.get("approval_status") or "approved"),
+            approved_earnings_usd=payload.get("approved_earnings_usd"),
+            actual_payout_usd=float(payload.get("actual_payout_usd", 0.0)),
+            payment_date=str(payload.get("payment_date") or ""),
+            rejection_reason=str(payload.get("rejection_reason") or ""),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/vyro/payouts")
+def request_vyro_payout(payload: Dict[str, Any]):
+    from src.vyro.db import VyroDatabase
+
+    try:
+        return VyroDatabase().record_payout(
+            amount_usd=float(payload.get("amount_usd", 0.0)),
+            provider=str(payload.get("provider") or "whop"),
+            authorized_by_user=bool(payload.get("authorized_by_user", False)),
+            notes=str(payload.get("notes") or ""),
+        )
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+
 # Custom 404 Exception Handler
 @app.exception_handler(404)
 async def custom_404_handler(request: Request, exc: HTTPException):

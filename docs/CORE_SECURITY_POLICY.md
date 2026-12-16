@@ -17,3 +17,4 @@
 - LLMs must never execute arbitrary shell commands without application-level validation.
 - Never expose `.env` API keys (`GEMINI_API_KEY`, `GROQ_API`) or OAuth tokens (`token.json`, `client_secrets.json`) in logs or prompts.
 - Preserve audit logs, SQLite backups, task timeouts, and emergency stop controls.
+- **Vyro Isolation & Financial Guardrails:** Campaign data (`logs/vyro_pipeline.db`), output/source files (`output/vyro/`), and social account identities are strictly isolated from the personal YouTube channel (`akisidehustle@gmail.com`). Unauthorized scraping, bot submissions, artificial engagement, and unapproved payouts (`authorized_by_user=False`) are blocked by design.

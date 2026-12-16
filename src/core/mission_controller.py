@@ -86,6 +86,27 @@ class DailyMissionController:
         if q_sum.get("failed_jobs"):
             alerts.append(f"{len(q_sum['failed_jobs'])} failed upload job(s) exceeded retries and need review.")
 
+        # Inspect isolated Vyro pipeline state (own channel daily goals remain protected)
+        vyro_summary: Dict[str, Any] = {}
+        try:
+            from src.vyro.pipeline import VyroPipelineOrchestrator
+
+            vyro_snap = VyroPipelineOrchestrator(resource_manager=self.rm).get_status_snapshot()
+            vyro_summary = {
+                "active_campaigns": vyro_snap.get("active_campaigns", 0),
+                "pending_authorization": vyro_snap.get("pending_authorization", 0),
+                "ready_to_publish": vyro_snap.get("ready_to_publish", 0),
+                "published_awaiting_submission": vyro_snap.get("published_awaiting_submission", 0),
+                "approved_earnings_usd": (vyro_snap.get("earnings") or {}).get("approved_earnings_usd", 0.0),
+                "pending_earnings_usd": (vyro_snap.get("earnings") or {}).get("pending_earnings_usd", 0.0),
+                "blockers": vyro_snap.get("blockers", []),
+            }
+            if action == "goal_met_standby" and vyro_snap.get("active_campaigns", 0) > 0 and heavy_ok:
+                action = "run_vyro_cycle"
+                reason = "Personal channel daily goal met; spare capacity allocated to active Vyro campaigns."
+        except Exception as err:
+            logger.debug(f"[MissionController] Vyro status check skipped: {err}")
+
         report = {
             "generated_at": now_local.isoformat(),
             "local_date": now_local.strftime("%Y-%m-%d"),
@@ -123,6 +144,7 @@ class DailyMissionController:
             "pending_job_id": next_job["job_id"] if next_job else None,
             "attention_required": len(alerts) > 0,
             "alerts": alerts,
+            "vyro": vyro_summary,
         }
 
         try:

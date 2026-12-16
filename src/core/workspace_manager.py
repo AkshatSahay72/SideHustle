@@ -64,6 +64,22 @@ class WorkspaceManager:
                     ]),
                     json.dumps({"data_dir": "output", "db": "logs/growth_intelligence.db"}),
                 ),
+                (
+                    "vyro_campaigns",
+                    "Vyro Creator Campaigns",
+                    "Isolated autonomous Vyro campaign discovery, opportunity ranking, compliance, clip production, and payout tracking.",
+                    "active",
+                    json.dumps([
+                        "check_resources",
+                        "memory_search",
+                        "backup_databases",
+                        "inspect_media",
+                        "vyro_discover_campaigns",
+                        "vyro_rank_opportunities",
+                        "vyro_run_cycle",
+                    ]),
+                    json.dumps({"data_dir": "output/vyro", "db": "logs/vyro_pipeline.db"}),
+                ),
             ]
             conn.execute("DELETE FROM workspaces WHERE workspace_id = 'sidequest'")
             for ws_id, name, desc, status, skills_j, cfg_j in defaults:
