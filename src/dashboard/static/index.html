@@ -2491,7 +2491,11 @@
                         : 'px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out';
                 }
                 setTxt('core-mode-pill', r.emergency_stop ? 'EMERGENCY STOP' : activeMode.toUpperCase());
-                setTxt('core-meta-line', `${st.local_llm_reason || ''} • Idle: ${r.idle_seconds ?? '--'}s • GPU: ${gpu.temp_c ?? '--'}°C`);
+                const profSel = document.getElementById('core-schedule-profile');
+                if (profSel && r.schedule_profile) profSel.value = r.schedule_profile;
+                const lockStr = r.heavy_lock_owner ? `Lock: ${r.heavy_lock_owner}` : 'Lock: free';
+                const nightStr = r.is_overnight ? 'Overnight: ON' : 'Overnight: OFF';
+                setTxt('core-meta-line', `${st.local_llm_reason || ''} • ${nightStr} • ${lockStr} • Idle: ${r.idle_seconds ?? '--'}s • GPU: ${gpu.temp_c ?? '--'}°C`);
                 setTxt('core-ram-val', ram.available_gb != null ? `${ram.available_gb} / ${ram.total_gb} GB` : '--');
                 setTxt('core-vram-val', gpu.vram_free_mb != null ? `${Math.round(gpu.vram_used_mb)} / ${Math.round(gpu.vram_total_mb)} MB` : '--');
                 setTxt('core-ollama-val', ol.reachable ? `${(ol.models || []).length} ready` : 'Offline');

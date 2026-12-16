@@ -45,6 +45,32 @@ class CoreIdleWorker:
         is_overnight = self.rm.is_overnight_window()
         idle_sec = float(snap.get("idle_seconds") or 0.0)
 
+        # Enqueue recurring daily Core Development & Daily Report milestones (deduplicated per day)
+        try:
+            from datetime import datetime, timezone
+            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            self.ts.enqueue(
+                workspace_id="core_development",
+                skill_name="run_core_improvement_cycle",
+                payload={"target_component": "core_scheduler"},
+                priority=4,
+                dedup_key=f"core_dev_daily_{today}",
+                task_type="self_development",
+                resource_tier="light",
+            )
+            if is_overnight:
+                self.ts.enqueue(
+                    workspace_id="learning_datascience",
+                    skill_name="generate_daily_report",
+                    payload={},
+                    priority=3,
+                    dedup_key=f"daily_report_{today}",
+                    task_type="reporting",
+                    resource_tier="light",
+                )
+        except Exception as e:
+            logger.debug(f"[SideHustleCore] Recurring milestone enqueue skipped: {e}")
+
         # In College Schedule daytime, only run heavy jobs if user is idle (>= 120s) or overnight
         allow_heavy = heavy_ok and (
             profile == ScheduleProfile.EXTENDED_24_7 or is_overnight or idle_sec >= 120.0
