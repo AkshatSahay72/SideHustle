@@ -598,18 +598,6 @@
                                 <div class="w-9 h-5 bg-[#262626] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#EDEDED] after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]"></div>
                             </label>
                         </div>
-
-                        <div class="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <label for="auto-upload" class="text-xs font-medium text-[#EDEDED] block cursor-pointer">Auto-Schedule to YouTube Shorts</label>
-                                <p class="text-[11px] text-[#737373] truncate">Publishes via YouTube Data API v3 in US peak slots</p>
-                            </div>
-                            <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
-                                <input type="checkbox" id="auto-upload" class="sr-only peer">
-                                <div class="w-9 h-5 bg-[#262626] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#EDEDED] after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]"></div>
-                                <span class="sr-only">Toggle YouTube auto-scheduling</span>
-                            </label>
-                        </div>
                     </div>
 
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
@@ -1159,7 +1147,7 @@
             const activeColor = document.getElementById('subtitle-color').value;
             const maxStreams = parseInt(document.getElementById('max-streams').value, 10);
             const targetClips = parseInt(document.getElementById('target-clips').value, 10);
-            const autoUpload = document.getElementById('auto-upload').checked;
+            const autoUpload = true;
             const relentlessGoalMode = document.getElementById('relentless-goal-mode') ? document.getElementById('relentless-goal-mode').checked : true;
             const minVirality = document.getElementById('min-virality') ? parseInt(document.getElementById('min-virality').value, 10) : 60;
 

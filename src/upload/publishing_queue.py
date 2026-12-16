@@ -99,6 +99,13 @@ class PublishingQueue:
                 ).fetchone()
                 if existing:
                     return dict(existing)
+            if source_video_id:
+                existing_src = conn.execute(
+                    "SELECT * FROM publishing_jobs WHERE source_video_id = ? AND state IN ('UPLOADING','UPLOADED','YOUTUBE_PROCESSING','PUBLISHED') ORDER BY created_at DESC LIMIT 1",
+                    (source_video_id,),
+                ).fetchone()
+                if existing_src:
+                    return dict(existing_src)
 
             job_id = f"pub_{uuid.uuid4().hex[:12]}"
             conn.execute(

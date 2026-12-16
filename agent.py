@@ -267,8 +267,11 @@ class AutoClipperAgent:
             except Exception:
                 _gdb_dedup = None
             for c in candidate_streams:
-                cid = c.get("id") or c.get("url")
-                if not cid or cid in evaluated_stream_ids:
+                raw_cid = c.get("id") or c.get("url")
+                if not raw_cid:
+                    continue
+                cid = VideoDownloader.extract_video_id(str(raw_cid))
+                if cid in evaluated_stream_ids:
                     continue
                 if _gdb_dedup and _gdb_dedup.is_duplicate_source_clip(cid, c.get("title", "")):
                     logger.info(f"Skipping already-posted source stream: {cid} ('{c.get('title', '')[:40]}')")
@@ -295,7 +298,8 @@ class AutoClipperAgent:
                 if self._is_goal_satisfied(created_clips) or stop_pipeline_reason or len(created_clips) >= max_rendered_clips:
                     break
 
-                cid = candidate.get("id") or candidate.get("url")
+                raw_cid = candidate.get("id") or candidate.get("url")
+                cid = VideoDownloader.extract_video_id(str(raw_cid)) if raw_cid else None
                 if cid:
                     evaluated_stream_ids.add(cid)
 
@@ -650,12 +654,14 @@ class AutoClipperAgent:
                             update_progress(6, "Multi-Platform Upload", "in_progress", f"Uploading & verifying '{title}'...")
                             yt_success = False
                             from src.upload.youtube_api import YouTubeAPIScheduler, CLIENT_SECRETS_FILE, TOKEN_FILE
+                            api_handled_or_queued = False
                             if TOKEN_FILE.exists() or CLIENT_SECRETS_FILE.exists():
                                 try:
                                     logger.info("Using official YouTube Data API v3 state machine for upload & verification...")
                                     api_scheduler = YouTubeAPIScheduler()
                                     pq_res = pub_queue.process_job(pub_job["job_id"], uploader=api_scheduler, delete_after_verify=True)
                                     pq_status = pq_res.get("status")
+                                    api_handled_or_queued = True
                                     yt_success = (pq_status in ("published", "already_published"))
                                     if pq_status == "duplicate_blocked":
                                         logger.warning(f"Skipping duplicate clip without fallback: {pq_res.get('job', {}).get('last_error')}")
@@ -665,6 +671,8 @@ class AutoClipperAgent:
                                         logger.warning(f"Stopping pipeline: {stop_pipeline_reason}")
                                     elif pq_status == "youtube_processing":
                                         logger.info(f"YouTube accepted upload {pq_res['job'].get('youtube_video_id')} (processing). Kept in queue for verification.")
+                                    elif pq_status == "retry_scheduled":
+                                        logger.warning(f"Upload queued for backoff retry ({pq_res['job'].get('job_id')}); skipping Playwright duplicate.")
                                     elif yt_success:
                                         vid_id = pq_res["job"].get("youtube_video_id")
                                         logger.info(f"YouTube API verified PUBLISHED: {pq_res['job'].get('youtube_url')}")
@@ -675,9 +683,14 @@ class AutoClipperAgent:
                                         except Exception:
                                             pass
                                 except Exception as api_err:
-                                    logger.warning(f"YouTube Data API upload failed ({api_err}). Queued in RETRY_WAIT; trying Playwright fallback...")
+                                    logger.warning(f"YouTube Data API upload failed ({api_err}).")
 
-                            if not yt_success and not stop_pipeline_reason:
+                            # Only use Playwright if official API was NOT configured/handled AND clip is not a duplicate
+                            if not api_handled_or_queued and not yt_success and not stop_pipeline_reason:
+                                from src.analytics.growth_db import GrowthDatabase
+                                if GrowthDatabase().is_duplicate_source_clip(str(cid or ""), title, PublishingQueue.compute_file_hash(rendered_clip_path)):
+                                    logger.warning(f"Duplicate blocked before Playwright fallback: '{title}'")
+                                    continue
                                 logger.info("Executing Playwright headless browser upload for YouTube Shorts...")
                                 schedule_time = self.uploader.calculate_staggered_schedule_time()
                                 yt_success = self.uploader.upload_to_youtube(
@@ -741,9 +754,8 @@ class AutoClipperAgent:
                             f"Secured & {target_mode_label} #{done_count}/{self.target_clips}! Continuing loop until target is 100% satisfied..."
                         )
 
-                        # If goal is fully satisfied or safety stop triggered, break out of slots
-                        if self._is_goal_satisfied(created_clips) or stop_pipeline_reason or len(created_clips) >= max_rendered_clips:
-                            break
+                        # Enforce max 1 clip per source stream so we never post 2-3 clips from the same source video
+                        break
 
                     except PipelinePausedException:
                         for p_clean in (window_audio_path, raw_video_slice_path, ass_path, stream_audio_path):

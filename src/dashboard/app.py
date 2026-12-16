@@ -124,7 +124,7 @@ class RunRequest(BaseModel):
     chunk_seconds: int = 600
     max_streams: int = 5
     target_clips: int = 1
-    auto_upload: bool = False
+    auto_upload: bool = True
     active_color: str = "&H00FFFF&"  # Yellow in BGR
     relentless_goal_mode: bool = True
     min_virality_score: int = 60
