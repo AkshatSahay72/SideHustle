@@ -10,7 +10,10 @@ import ctypes
 import shutil
 import socket
 import subprocess
+import threading
 import time
+from contextlib import contextmanager
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
@@ -29,6 +32,15 @@ class OperatingMode(str, Enum):
     ECO = "eco"
     BALANCED = "balanced"
     PERFORMANCE = "performance"
+
+
+class ScheduleProfile(str, Enum):
+    COLLEGE_SCHEDULE = "college_schedule"
+    EXTENDED_24_7 = "extended_24_7"
+
+
+_HEAVY_WORKLOAD_LOCK = threading.Lock()
+_HEAVY_LOCK_OWNER: Optional[str] = None
 
 
 class _MEMORYSTATUSEX(ctypes.Structure):
@@ -72,7 +84,13 @@ class ResourceManager:
         self.state_file = Path(state_file or CORE_STATE_FILE)
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
         if not self.state_file.exists():
-            self._save_state({"mode": OperatingMode.ECO.value, "emergency_stop": False})
+            self._save_state({
+                "mode": OperatingMode.ECO.value,
+                "emergency_stop": False,
+                "schedule_profile": ScheduleProfile.COLLEGE_SCHEDULE.value,
+                "overnight_start_hour": 23,
+                "overnight_end_hour": 7,
+            })
 
     def _load_state(self) -> Dict[str, Any]:
         try:
@@ -110,6 +128,71 @@ class ResourceManager:
             st["mode"] = OperatingMode.ECO.value
         self._save_state(st)
         return bool(stopped)
+
+    def get_schedule_profile(self) -> ScheduleProfile:
+        raw = self._load_state().get("schedule_profile", ScheduleProfile.COLLEGE_SCHEDULE.value)
+        try:
+            return ScheduleProfile(raw)
+        except ValueError:
+            return ScheduleProfile.COLLEGE_SCHEDULE
+
+    def set_schedule_profile(
+        self,
+        profile: str,
+        overnight_start_hour: Optional[int] = None,
+        overnight_end_hour: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        target = ScheduleProfile(profile.lower())
+        st = self._load_state()
+        st["schedule_profile"] = target.value
+        if overnight_start_hour is not None:
+            st["overnight_start_hour"] = max(0, min(23, int(overnight_start_hour)))
+        if overnight_end_hour is not None:
+            st["overnight_end_hour"] = max(0, min(23, int(overnight_end_hour)))
+        self._save_state(st)
+        logger.info(f"[SideHustleCore] Schedule profile switched to: {target.value}")
+        return {
+            "schedule_profile": target.value,
+            "overnight_start_hour": int(st.get("overnight_start_hour", 23)),
+            "overnight_end_hour": int(st.get("overnight_end_hour", 7)),
+        }
+
+    def is_overnight_window(self, now: Optional[datetime] = None) -> bool:
+        st = self._load_state()
+        start_h = int(st.get("overnight_start_hour", 23))
+        end_h = int(st.get("overnight_end_hour", 7))
+        cur_h = (now or datetime.now()).hour
+        if start_h <= end_h:
+            return start_h <= cur_h < end_h
+        return cur_h >= start_h or cur_h < end_h
+
+    @staticmethod
+    def acquire_heavy_lock(owner: str = "worker") -> bool:
+        global _HEAVY_LOCK_OWNER
+        if _HEAVY_WORKLOAD_LOCK.acquire(blocking=False):
+            _HEAVY_LOCK_OWNER = owner
+            return True
+        return False
+
+    @staticmethod
+    def release_heavy_lock(owner: Optional[str] = None):
+        global _HEAVY_LOCK_OWNER
+        if _HEAVY_WORKLOAD_LOCK.locked():
+            _HEAVY_LOCK_OWNER = None
+            _HEAVY_WORKLOAD_LOCK.release()
+
+    @staticmethod
+    def get_heavy_lock_owner() -> Optional[str]:
+        return _HEAVY_LOCK_OWNER
+
+    @contextmanager
+    def heavy_workload_guard(self, owner: str = "worker"):
+        if not self.acquire_heavy_lock(owner=owner):
+            raise RuntimeError(f"Another heavy workload is already active ({_HEAVY_LOCK_OWNER}).")
+        try:
+            yield
+        finally:
+            self.release_heavy_lock(owner=owner)
 
     @staticmethod
     def get_ram_status() -> Optional[Dict[str, float]]:
@@ -228,8 +311,16 @@ class ResourceManager:
             return False
 
     def get_snapshot(self) -> Dict[str, Any]:
+        st = self._load_state()
         return {
             "mode": self.get_mode().value,
+            "schedule_profile": self.get_schedule_profile().value,
+            "is_overnight": self.is_overnight_window(),
+            "overnight_window": {
+                "start_hour": int(st.get("overnight_start_hour", 23)),
+                "end_hour": int(st.get("overnight_end_hour", 7)),
+            },
+            "heavy_lock_owner": _HEAVY_LOCK_OWNER,
             "emergency_stop": self.is_emergency_stopped(),
             "ram": self.get_ram_status(),
             "gpu": self.get_gpu_status(),

@@ -273,6 +273,41 @@ class SkillBrain:
                 requires_heavy_resources=True,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="run_core_improvement_cycle",
+                description="Observe task bottlenecks and run an isolated test-gated self-development verification check.",
+                input_schema={"target_component": "str"},
+                output_schema={"status": "str", "test_passed": "bool"},
+                handler=lambda p: self._handle_core_improvement(p),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=90.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="generate_daily_report",
+                description="Generate the 10-section daily autonomous report across YouTube, Vyro, Core Dev, and Learning.",
+                input_schema={},
+                output_schema={"date": "str", "report_path": "str"},
+                handler=lambda _: self._handle_daily_report(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_core_improvement(params: Dict[str, Any]) -> Dict[str, Any]:
+        from src.core.improvement_engine import CoreImprovementEngine
+        return CoreImprovementEngine().run_controlled_check(
+            target_component=str(params.get("target_component") or "core_scheduler"),
+            hypothesis=str(params.get("hypothesis") or "Verify core regression suite"),
+        )
+
+    @staticmethod
+    def _handle_daily_report() -> Dict[str, Any]:
+        from src.core.daily_report import DailyAutonomousReport
+        return DailyAutonomousReport().generate()
 
     @staticmethod
     def _handle_vyro_discover() -> Dict[str, Any]:

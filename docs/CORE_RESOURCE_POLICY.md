@@ -33,3 +33,11 @@ If a resource check fails or cannot read system memory/GPU state, **deny heavy e
 - **Medium (`medium`):** Transcription, clip analysis, script/caption prep. Allowed when `RAM >= 4.5 GB`, `CPU <= 85%`, `VRAM free >= 1400 MB`, `Disk >= 1.5 GB`.
 - **Heavy (`heavy`):** Local LLM, TTS, video rendering. Allowed when `RAM >= 6.0 GB`, `CPU <= 80%`, `VRAM free >= 2400 MB`, `GPU temp < 86C`, `Disk >= 1.5 GB` (background-compatible while user watches a series if spare resources are healthy).
 - **Hysteresis:** Once a tier pauses, it requires `+0.6 GB` RAM and `-8%` CPU recovery headroom before resuming.
+
+---
+
+## Schedule Profiles & Sequential Heavy Execution
+
+- **`college_schedule` (Default):** Daytime favors light/medium tasks and keeps laptop responsive while studying or watching videos; heavy GPU/rendering tasks run when idle (`>= 120s`) or during the overnight window (`23:00–07:00`).
+- **`extended_24_7`:** Enables continuous day-and-night heavy execution whenever RAM/VRAM/thermal guards pass.
+- **Sequential Heavy Lock:** Only one heavy workload (`youtube_autopilot`, `vyro_campaigns`, or `core_development`) may hold the GPU/heavy lock at any moment; background light monitoring continues unimpeded.

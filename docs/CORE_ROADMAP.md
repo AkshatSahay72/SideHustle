@@ -154,3 +154,12 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Phase 7 — Performance & Earnings Tracking (`src/vyro/db.py`):** Independent per-campaign tracking distinguishing estimates, pending earnings, approved earnings, available balance, and user-authorized Whop payouts.
 - [x] **Phase 8 — Autonomous Scheduling & Recovery (`src/vyro/pipeline.py`, `src/core/mission_controller.py`):** 17-state persistent queue, exponential-backoff retries, duplicate `file_hash` prevention, and personal channel daily-goal protection.
 - [x] **Phase 9 — Dashboard & Shared Learning (`src/vyro/learning.py`, `/api/vyro/*`, `#vyro-section`):** Dedicated Vyro dashboard section and isolated learning analytics.
+
+---
+
+## Sequential Multi-Project Autonomy & Overnight Operations (`Tested`)
+
+- [x] **Phase 1–2 — Sequential Heavy Lock & 11-State Scheduler (`src/core/scheduler.py`, `src/core/resource_manager.py`, `src/core/idle_worker.py`):** Process-wide `acquire_heavy_lock`/`release_heavy_lock` mutex ensures only one heavy GPU/rendering job runs at a time; workspace anti-starvation fairness scoring; `ScheduleProfile` (`college_schedule` vs `extended_24_7`) + overnight window (`23:00–07:00`).
+- [x] **Phase 3–4 — YouTube & Vyro Coexistence (`src/dashboard/app.py`):** `trigger_autopilot_job` checks `get_heavy_lock_owner()` so YouTube, Vyro, and Core Dev never contend for RTX 3050 VRAM.
+- [x] **Phase 5–6 — Core Development & Learning Workspaces (`src/core/workspace_manager.py`, `src/core/improvement_engine.py`):** Registered `core_development` and `learning_datascience` workspaces; added test-gated `CoreImprovementEngine` (observe → isolated `unittest` → `verified_ready` or `rejected_rollback`).
+- [x] **Phase 7–8 — Overnight Runner, Daily Report & Extensibility (`src/core/daily_report.py`, `/api/core/profile`, `/api/core/report`, `/api/core/overnight`):** 10-section `logs/daily_report_YYYY-MM-DD.json` + verified 5th-workspace extensibility (`tests/test_sequential_autonomy.py`).

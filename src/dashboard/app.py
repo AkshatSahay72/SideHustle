@@ -1030,10 +1030,14 @@ def trigger_autopilot_job(force: bool = False) -> Dict[str, Any]:
 
         try:
             from src.core import ResourceManager
-            if ResourceManager().is_emergency_stopped():
+            rm = ResourceManager()
+            if rm.is_emergency_stopped():
                 msg = "Autopilot paused: Emergency stop is active."
                 logger.info(f"[Autopilot] {msg}")
                 return {"status": "paused_emergency_stop", "message": msg}
+            lock_owner = rm.get_heavy_lock_owner()
+            if lock_owner:
+                return {"status": "busy", "message": f"Sequential heavy workload active ({lock_owner})."}
         except Exception:
             pass
 
@@ -1213,6 +1217,55 @@ def toggle_core_emergency_stop(stopped: bool = True):
     rm = ResourceManager()
     state = rm.set_emergency_stop(stopped)
     return {"emergency_stop": state, "mode": rm.get_mode().value}
+
+
+@app.get("/api/core/profile")
+def get_core_profile():
+    from src.core import ResourceManager
+    snap = ResourceManager().get_snapshot()
+    return {
+        "schedule_profile": snap.get("schedule_profile"),
+        "is_overnight": snap.get("is_overnight"),
+        "overnight_window": snap.get("overnight_window"),
+        "heavy_lock_owner": snap.get("heavy_lock_owner"),
+    }
+
+
+@app.post("/api/core/profile")
+def set_core_profile(payload: Dict[str, Any]):
+    from src.core import ResourceManager
+    return ResourceManager().set_schedule_profile(
+        profile=str(payload.get("schedule_profile") or "college_schedule"),
+        overnight_start_hour=payload.get("overnight_start_hour"),
+        overnight_end_hour=payload.get("overnight_end_hour"),
+    )
+
+
+@app.get("/api/core/report")
+def get_core_daily_report():
+    from src.core.daily_report import DailyAutonomousReport
+    state = load_autopilot_state()
+    return DailyAutonomousReport().generate(daily_target=int(state.get("daily_target", 3)))
+
+
+@app.post("/api/core/overnight")
+def run_core_overnight(payload: Optional[Dict[str, Any]] = None):
+    from src.core.daily_report import OvernightRunner
+    body = payload or {}
+    return OvernightRunner().run_overnight_pass(
+        max_tasks=int(body.get("max_tasks", 3)),
+        force_overnight=bool(body.get("force_overnight", False)),
+    )
+
+
+@app.post("/api/core/improvement")
+def run_core_improvement(payload: Optional[Dict[str, Any]] = None):
+    from src.core.improvement_engine import CoreImprovementEngine
+    body = payload or {}
+    return CoreImprovementEngine().run_controlled_check(
+        hypothesis=str(body.get("hypothesis") or "Verify core regression suite passes cleanly"),
+        target_component=str(body.get("target_component") or "core_scheduler"),
+    )
 
 class MemoryStoreRequest(BaseModel):
     workspace_id: str = "youtube_sidehustle"

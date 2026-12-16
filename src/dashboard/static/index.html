@@ -371,6 +371,11 @@
                         Ollama, and task queue state...</p>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
+                    <select id="core-schedule-profile" onchange="setCoreScheduleProfile(this.value)"
+                        class="px-2.5 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] cursor-pointer">
+                        <option value="college_schedule">College Schedule</option>
+                        <option value="extended_24_7">Extended 24/7</option>
+                    </select>
                     <button type="button" onclick="setCoreMode('eco')" id="btn-mode-eco"
                         class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Eco</button>
                     <button type="button" onclick="setCoreMode('balanced')" id="btn-mode-balanced"
@@ -383,6 +388,9 @@
                     <button type="button" onclick="exportLearningDataset()"
                         class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Export
                         CSV</button>
+                    <button type="button" onclick="generateDailyReport()"
+                        class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] hover:border-[#404040] cursor-pointer transition-colors duration-150 ease-out">Daily
+                        Report</button>
                     <button type="button" onclick="toggleCoreEmergencyStop()" id="btn-core-estop"
                         class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#404040] text-[#EDEDED] hover:bg-[#262626] cursor-pointer transition-colors duration-150 ease-out">Emergency
                         Stop</button>
@@ -2654,6 +2662,31 @@
                 }
             } catch (e) {
                 showToast('Error', String(e), 'error');
+            }
+        }
+
+        async function setCoreScheduleProfile(profile) {
+            try {
+                const res = await fetch('/api/core/profile', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({schedule_profile: profile})
+                });
+                if (res.ok) {
+                    showToast('Schedule Profile', `Switched to ${profile}.`, 'info');
+                }
+            } catch (e) {
+                showToast('Profile Error', String(e), 'error');
+            }
+        }
+
+        async function generateDailyReport() {
+            try {
+                const res = await fetch('/api/core/report');
+                const data = await res.json();
+                showToast('Daily Report Saved', `Report for ${data.date} written to ${data.report_path || 'logs/'}.`, 'success');
+            } catch (e) {
+                showToast('Report Error', String(e), 'error');
             }
         }
 

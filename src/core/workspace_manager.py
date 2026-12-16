@@ -80,6 +80,33 @@ class WorkspaceManager:
                     ]),
                     json.dumps({"data_dir": "output/vyro", "db": "logs/vyro_pipeline.db"}),
                 ),
+                (
+                    "core_development",
+                    "Core Agent Development",
+                    "Controlled self-improvement, bottleneck observation, isolated test verification, and skill development.",
+                    "active",
+                    json.dumps([
+                        "check_resources",
+                        "memory_search",
+                        "backup_databases",
+                        "run_core_improvement_cycle",
+                        "generate_daily_report",
+                    ]),
+                    json.dumps({"db": "logs/core_dev_experiments.db"}),
+                ),
+                (
+                    "learning_datascience",
+                    "Learning & Data Science",
+                    "Isolated cross-project experiment tracking, Ridge modeling, and dataset analysis without mixing audiences or revenue.",
+                    "active",
+                    json.dumps([
+                        "check_resources",
+                        "memory_search",
+                        "run_learning_experiment",
+                        "generate_daily_report",
+                    ]),
+                    json.dumps({"db": "logs/core_learning.db"}),
+                ),
             ]
             conn.execute("DELETE FROM workspaces WHERE workspace_id = 'sidequest'")
             for ws_id, name, desc, status, skills_j, cfg_j in defaults:

@@ -8,7 +8,7 @@ modes, not emergency-stopped, RAM/VRAM healthy). Zero model loading in Eco mode.
 import threading
 from typing import Optional, Dict, Any
 
-from src.core.resource_manager import ResourceManager, OperatingMode
+from src.core.resource_manager import ResourceManager, OperatingMode, ScheduleProfile
 from src.core.skill_brain import SkillBrain
 from src.core.scheduler import TaskScheduler
 from src.utils.logger import logger
@@ -32,12 +32,24 @@ class CoreIdleWorker:
         self._thread: Optional[threading.Thread] = None
 
     def tick(self) -> Dict[str, Any]:
-        """Executes at most one due task if operating mode and resources permit."""
+        """Executes at most one due task sequentially if operating profile & resources permit."""
         if self.rm.is_emergency_stopped():
             return {"status": "paused", "reason": "Emergency stop active"}
-        if self.rm.get_mode() == OperatingMode.ECO:
+        mode = self.rm.get_mode()
+        if mode == OperatingMode.ECO:
             return {"status": "standby", "reason": "Eco mode active"}
-        return self.ts.run_next_due_task(self.sb)
+
+        snap = self.rm.get_snapshot()
+        heavy_ok, _ = self.rm.can_run_task_priority("heavy", snapshot=snap)
+        profile = self.rm.get_schedule_profile()
+        is_overnight = self.rm.is_overnight_window()
+        idle_sec = float(snap.get("idle_seconds") or 0.0)
+
+        # In College Schedule daytime, only run heavy jobs if user is idle (>= 120s) or overnight
+        allow_heavy = heavy_ok and (
+            profile == ScheduleProfile.EXTENDED_24_7 or is_overnight or idle_sec >= 120.0
+        )
+        return self.ts.run_next_due_task(self.sb, allow_heavy=allow_heavy)
 
     def start(self):
         if self._thread and self._thread.is_alive():
