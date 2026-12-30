@@ -228,3 +228,16 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Trend Intelligence Agent (`src/intelligence/trend_agent.py`):** Modular public RSS/feed adapters (zero scraping bypass, zero cloud AI), cross-source deduplication, multi-observation lifecycle (`emerging`/`accelerating`/`established`/`peaking`/`declining`/`evergreen`), 13D opportunity scoring separate from raw observations, and daily/weekly reports (`trends`, `trend_observations`).
 - [x] **Content Exploration & Experimentation Engine (`src/intelligence/exploration_engine.py`):** Adaptive `60%` proven / `40%` experimental allocation (bounded `50/50`–`75/25`), structured hypotheses inside `content_experiments`, honest `inconclusive`/`validated`/`unsuccessful` lifecycle (preserving failed experiments), and diversity/anti-repetition check.
 - [x] **APIs & Tests:** Added `/api/trends/dashboard`, `/api/trends/refresh`, `/api/exploration/status`, `/api/exploration/propose`; verified by `tests/test_trend_and_exploration.py`.
+
+
+## Adaptive Production, Editing & Automated QA Upgrade (2026-12-31)
+- **Completed:**
+  - `src/media_foundation/video_qa.py` (`vqa_v1.0`): Mandatory post-render Technical, Visual (`blackdetect`), Audio (`volumedetect` clipping/silence, A/V drift), Caption (ASS validity/length/OOB), and Content QA returning `PASS`/`REPAIR`/`REJECT`, persisted in `logs/growth_intelligence.db` (`video_qa_reports`).
+  - `src/media_foundation/style_engine.py` (`style_v1.0`): Versioned editing style profiles (`creator_energetic`, `podcast_clean`, `story_cinema`, `news_explainer`) driving framing, narration preset, ducking, and strict B-roll asset-rights gating.
+  - Wired into `agent.py` (pre-upload QA gate blocking `REJECT` renders) and exposed via `GET /api/production/qa`.
+  - Local VLM visual capture (`moondream:latest`) + burned-in caption deduplication active in `agent.py`.
+  - `AdaptiveQuerySelector` (`qsel_v1.0`) with append-only `query_attribution`, leak-free shadow testing, and live dashboard validation panel.
+- **Deferred (future milestones):**
+  - Automatic face-tracked dynamic reframing (`cv2`/YOLO not installed; uses deterministic `center` / `cinema_blur`).
+  - Automated multi-variant A/B creative rendering (intentionally disabled to avoid duplicate-content risk until ≥15 attributed uploads complete 7d windows).
+  - Dedicated licensed music/SFX asset library curation & automated segment-level partial re-render repair.

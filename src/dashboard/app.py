@@ -1010,6 +1010,17 @@ def get_query_selector_validation(format_filter: Optional[str] = None):
     report["last_shadow_test"] = shadow
     return report
 
+
+@app.get("/api/production/qa")
+def get_production_qa_status():
+    """Returns live automated VideoQA reports and available versioned editing style profiles."""
+    from src.media_foundation.video_qa import VideoQAAgent
+    from src.media_foundation.style_engine import AdaptiveStyleEngine
+    return {
+        "qa": VideoQAAgent().get_summary(limit=15),
+        "style_profiles": AdaptiveStyleEngine().list_profiles(),
+    }
+
 class CalibrateRequest(BaseModel):
     query: str = "viral podcast debate and reaction shorts"
     viral_count: int = 3

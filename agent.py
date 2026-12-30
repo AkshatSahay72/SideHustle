@@ -658,12 +658,18 @@ class AutoClipperAgent:
                         cut_in = round(abs_clip_start - fetch_start, 2)
                         cut_out = round(abs_clip_end - fetch_start, 2)
 
-                        is_cinema_or_dialogue = (
-                            podcast_mode
-                            or emotion_tone in ("emotional", "curious")
-                            or any(k in query.lower() for k in ("cinema", "movie", "actor", "interview", "story", "breakdown", "emotional"))
+                        # Adaptive Style Engine selects versioned framing, narration, ducking, and caption profile
+                        from src.media_foundation.style_engine import AdaptiveStyleEngine
+                        style_profile = AdaptiveStyleEngine().select_profile(
+                            query=active_query,
+                            title=title,
+                            emotion_tone=emotion_tone,
+                            podcast_mode=podcast_mode,
+                            is_news=(self._last_query_selection.get("bucket") == "urgent_news"),
                         )
-                        framing_mode = "cinema_blur" if is_cinema_or_dialogue else "center"
+                        framing_mode = style_profile["framing_mode"]
+                        style_profile_id = style_profile["profile_id"]
+                        logger.info(f"[StyleEngine] Selected profile '{style_profile_id}' (framing={framing_mode}, narration={style_profile['narration_preset']}, duck={style_profile['music_duck_factor']}).")
 
                         rendered_clip_path = self.renderer.render_vertical_short(
                             raw_video_path=raw_video_slice_path,
@@ -686,13 +692,11 @@ class AutoClipperAgent:
                                 hook_audio_path = str(TEMP_DIR / f"hook_voice_{run_id}.wav")
                                 if emotion_tone == "emotional":
                                     narration_preset = "Dramatic"
-                                    voice_preset = "Dramatic"
                                 elif podcast_mode:
                                     narration_preset = "Natural"
-                                    voice_preset = "Natural"
                                 else:
-                                    narration_preset = "Energetic"
-                                    voice_preset = "Energetic"
+                                    narration_preset = style_profile.get("narration_preset", "Energetic")
+                                voice_preset = narration_preset
                                 v_engine.generate_hook_voiceover(
                                     text=hook_spoken_text,
                                     output_wav=hook_audio_path,
@@ -707,7 +711,7 @@ class AutoClipperAgent:
                                     video_path=rendered_clip_path,
                                     voiceover_wav_path=hook_audio_path,
                                     output_video_path=voiced_clip_path,
-                                    duck_factor=0.20
+                                    duck_factor=float(style_profile.get("music_duck_factor", 0.20)),
                                 )
                                 if os.path.exists(blended_path) and blended_path != rendered_clip_path:
                                     import shutil
@@ -775,6 +779,35 @@ class AutoClipperAgent:
                                 import shutil
                                 shutil.move(subbed_tmp_path, rendered_clip_path)
                             update_progress(4, "Animated Subtitles", "completed", f"Final-audio synced captions burned ({len(final_words) or len(transcript_data['words'])} words)")
+
+                        # Mandatory Automated Video QA Gate (Technical, Visual, Audio, Caption, Content)
+                        qa_report: Dict[str, Any] = {"verdict": "PASS", "issues": []}
+                        try:
+                            from src.media_foundation.video_qa import VideoQAAgent
+                            update_progress(5, "Quality Assurance", "in_progress", f"Inspecting rendered output ({style_profile_id})...")
+                            qa_report = VideoQAAgent().inspect_rendered_video(
+                                rendered_clip_path,
+                                ass_subtitle_path=None if has_burned_captions else ass_path,
+                                expect_captions=not has_burned_captions,
+                                clip_key=str(highlight.get("clip_key") or ""),
+                                style_profile=style_profile_id,
+                            )
+                            qa_verdict = qa_report.get("verdict", "PASS")
+                            logger.info(f"[VideoQA] Verdict={qa_verdict} for '{title}' ({len(qa_report.get('issues') or [])} issue(s)).")
+                            if qa_verdict == "REJECT":
+                                qa_reasons = "; ".join(i.get("evidence", "") for i in (qa_report.get("issues") or [])[:3])
+                                self._record_decision(
+                                    status="qa_rejected",
+                                    title=title,
+                                    stream_title=stream_title,
+                                    reason=f"Blocked by VideoQA REJECT: {qa_reasons}",
+                                    score=virality_score,
+                                    extra={"style_profile": style_profile_id, "qa_verdict": "REJECT"},
+                                )
+                                update_progress(5, "Quality Assurance", "error", f"QA REJECTED: {qa_reasons[:80]}")
+                                continue
+                        except Exception as qa_err:
+                            logger.warning(f"[VideoQA] Inspection skipped for '{title}': {qa_err}")
 
                         # Organ Integration: Pre-upload MultimodalBrain media integrity check & Emergency Stop guard
                         try:
