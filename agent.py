@@ -12,13 +12,16 @@ Orchestrates Steps 1 through 6:
 import os
 import sys
 import re
+import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, Generator
 
 from src.utils.config import (
     TEMP_DIR,
     OUTPUT_DIR,
+    LOGS_DIR,
     TARGET_SEARCH_QUERY,
     CHUNK_DURATION_SECONDS,
     GEMINI_API_KEY
@@ -89,6 +92,42 @@ class AutoClipperAgent:
         self.sub_gen = SubtitleGenerator()
         self.renderer = VideoRenderer(OUTPUT_DIR)
         self.uploader = PlatformUploader()
+
+    def _record_decision(
+        self,
+        status: str,
+        title: str,
+        stream_title: str,
+        reason: str,
+        score: Optional[float] = None,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Appends a structured content decision trace to logs/pipeline_decisions.json (capped at 100)."""
+        try:
+            dec_file = LOGS_DIR / "pipeline_decisions.json"
+            items = []
+            if dec_file.exists():
+                try:
+                    loaded = json.loads(dec_file.read_text(encoding="utf-8"))
+                    if isinstance(loaded, list):
+                        items = loaded
+                except Exception:
+                    items = []
+            entry: Dict[str, Any] = {
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "status": status,
+                "title": str(title or "")[:140],
+                "stream_source": str(stream_title or "")[:140],
+                "reason": str(reason or "")[:320],
+                "score": score,
+            }
+            if extra:
+                entry.update(extra)
+            items.append(entry)
+            items = items[-100:]
+            dec_file.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception as rec_err:
+            logger.debug(f"Could not write pipeline decision trace: {rec_err}")
 
     def _is_goal_satisfied(self, created_clips: list) -> bool:
         """Checks whether the requested target (rendered or uploaded) is 100% satisfied."""
@@ -474,6 +513,13 @@ class AutoClipperAgent:
                             virality = highlight.get("virality_score", 0) if highlight else 0
                             reason = highlight.get("reason", "Lacks viral hook/buildup") if highlight else "Below quality threshold"
                             logger.info(f"Peak #{peak_idx} ({peak_label}) score ({virality}/100, {reason}) below bar ({self.min_virality_score}+). Seeking next peak...")
+                            self._record_decision(
+                                status="rejected",
+                                title=highlight.get("title", f"Peak #{peak_idx} ({peak_label})") if highlight else f"Peak #{peak_idx} ({peak_label})",
+                                stream_title=stream_title,
+                                reason=f"Score {virality}/100 below {self.min_virality_score} threshold: {reason}",
+                                score=virality,
+                            )
                             update_progress(
                                 3, "Highlight Detection", "needs_new_chunk",
                                 f"Peak #{peak_idx} score ({virality}/100) below bar ({self.min_virality_score}+). Seeking next peak..."
@@ -484,6 +530,13 @@ class AutoClipperAgent:
                         if not highlight.get("eligible_for_publish", True):
                             gates = ", ".join(highlight.get("gate_failures", ["Publishing gate failed"]))
                             logger.warning(f"Skipping clip '{highlight.get('title')}' — blocked by publishing gate: {gates}")
+                            self._record_decision(
+                                status="blocked_gate",
+                                title=highlight.get("title", title if "title" in locals() else f"Peak #{peak_idx}"),
+                                stream_title=stream_title,
+                                reason=f"Blocked by publishing gate: {gates}",
+                                score=highlight.get("virality_score"),
+                            )
                             continue
 
                         clip_rel_start = float(highlight["clip_start"])
@@ -780,6 +833,28 @@ class AutoClipperAgent:
                             "reason": highlight.get("reason", ""),
                             "upload_results": upload_results
                         })
+                        yt_info = (upload_results or {}).get("youtube", {}) if isinstance(upload_results, dict) else {}
+                        yt_st = str(yt_info.get("status", "")).lower()
+                        if yt_st in ("published", "scheduled", "uploaded", "processing", "queued"):
+                            dec_status = "published"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}"
+                        elif yt_st == "paused_approval":
+                            dec_status = "needs_approval"
+                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}"
+                        elif not self.upload_after_render:
+                            dec_status = "saved_local"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally"
+                        else:
+                            dec_status = "upload_failed"
+                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}"
+                        self._record_decision(
+                            status=dec_status,
+                            title=title,
+                            stream_title=stream_title,
+                            reason=dec_reason,
+                            score=virality_score,
+                            extra={"hook_caption": hook_caption, "duration_sec": highlight.get("duration")},
+                        )
 
                         done_count = self._get_progress_count(created_clips)
                         update_progress(

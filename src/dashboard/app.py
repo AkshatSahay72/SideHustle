@@ -903,7 +903,16 @@ def delete_video(filename: str):
 
 @app.get("/api/system")
 def get_system_metrics():
-    """Returns disk usage and environment stats for the control center."""
+    """Returns dynamic disk usage, real hardware telemetry, and active engine config."""
+    from src.core.resource_manager import ResourceManager
+    from src.utils.config import (
+        WHISPER_MODEL_SIZE,
+        WHISPER_DEVICE,
+        WHISPER_COMPUTE_TYPE,
+        TTS_ENGINE,
+        CHATTERBOX_MODEL_VARIANT,
+    )
+
     def get_folder_size_mb(path: Path) -> float:
         if not path.exists():
             return 0.0
@@ -914,16 +923,67 @@ def get_system_metrics():
     free_gb = round(disk_info.free / (1024 ** 3), 1)
     total_gb = round(disk_info.total / (1024 ** 3), 1)
 
+    gpu = ResourceManager.get_gpu_status()
+    ram = ResourceManager.get_ram_status()
+    if gpu and gpu.get("name"):
+        gpu_model = gpu["name"]
+        gpu_short = (
+            gpu_model
+            .replace("NVIDIA GeForce ", "")
+            .replace("NVIDIA ", "")
+            .replace(" Laptop GPU", "")
+            .replace(" GPU", "")
+            .strip()
+        )
+        vram_gb = round(float(gpu.get("vram_total_mb") or 0) / 1024.0)
+        has_cuda = True
+    else:
+        gpu_model = "CPU Only (No NVIDIA GPU detected)"
+        gpu_short = "CPU Only"
+        vram_gb = 0
+        has_cuda = False
+
+    tts_label = f"{TTS_ENGINE.title()} ({CHATTERBOX_MODEL_VARIANT})" if TTS_ENGINE.lower() == "chatterbox" else TTS_ENGINE.title()
+
     return {
         "temp_size_mb": get_folder_size_mb(TEMP_DIR),
         "output_size_mb": get_folder_size_mb(OUTPUT_DIR),
         "disk_free_gb": free_gb,
         "disk_total_gb": total_gb,
-        "gpu_model": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
-        "has_cuda": True,
+        "gpu_model": gpu_model,
+        "gpu_short": gpu_short,
+        "gpu_vram_gb": vram_gb,
+        "vram_total_mb": gpu.get("vram_total_mb") if gpu else None,
+        "vram_used_mb": gpu.get("vram_used_mb") if gpu else None,
+        "vram_free_mb": gpu.get("vram_free_mb") if gpu else None,
+        "gpu_temp_c": gpu.get("temp_c") if gpu else None,
+        "has_cuda": has_cuda,
+        "ram_total_gb": ram.get("total_gb") if ram else None,
+        "ram_available_gb": ram.get("available_gb") if ram else None,
+        "whisper_model": WHISPER_MODEL_SIZE,
+        "whisper_device": WHISPER_DEVICE if has_cuda else "cpu",
+        "whisper_compute_type": WHISPER_COMPUTE_TYPE if has_cuda else "int8",
+        "tts_engine": TTS_ENGINE,
+        "tts_label": tts_label,
         "profile_dir": str(CHROME_PROFILE_DIR),
-        "chrome_profile_exists": CHROME_PROFILE_DIR.exists()
+        "chrome_profile_exists": CHROME_PROFILE_DIR.exists(),
     }
+
+
+@app.get("/api/pipeline/decisions")
+def get_pipeline_decisions(limit: int = 25):
+    """Returns recent content decision records explaining why clips were chosen, skipped, or blocked."""
+    dec_file = LOGS_DIR / "pipeline_decisions.json"
+    if not dec_file.exists():
+        return {"decisions": [], "total": 0}
+    try:
+        items = json.loads(dec_file.read_text(encoding="utf-8"))
+        if not isinstance(items, list):
+            items = []
+    except Exception:
+        items = []
+    lim = max(1, min(100, int(limit)))
+    return {"decisions": list(reversed(items[-lim:])), "total": len(items)}
 
 class CalibrateRequest(BaseModel):
     query: str = "viral podcast debate and reaction shorts"

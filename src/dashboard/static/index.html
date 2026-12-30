@@ -221,11 +221,11 @@
             </a>
 
             <div class="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-                <div class="hidden xl:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono"
-                    title="NVIDIA RTX 3050 CUDA Float16">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#EDEDED]" aria-hidden="true"></span>
+                <div id="header-gpu-pill" class="hidden xl:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono"
+                    title="Detecting local compute device...">
+                    <span id="header-gpu-dot" class="w-1.5 h-1.5 rounded-full bg-[#525252]" aria-hidden="true"></span>
                     <span class="text-[#737373]">GPU</span>
-                    <span class="text-[#EDEDED] font-medium">RTX 3050</span>
+                    <span id="header-gpu-name" class="text-[#EDEDED] font-medium">Detecting...</span>
                 </div>
 
                 <div id="gemini-badge"
@@ -266,7 +266,6 @@
                 <a href="#benchmark-section" class="sh-nav-link">Benchmarks</a>
                 <a href="#review-section" class="sh-nav-link">Queue</a>
                 <a href="#gallery-section" class="sh-nav-link">Output</a>
-                <a href="#vyro-section" class="sh-nav-link">Vyro</a>
                 <a href="#logs-section" class="sh-nav-link">Logs</a>
             </div>
         </nav>
@@ -277,7 +276,7 @@
             <div class="grid grid-cols-2 gap-2 text-xs font-mono">
                 <div class="p-3 rounded-[6px] bg-[#171717] border border-[#262626]">
                     <span class="text-[#737373] block text-[10px]">HARDWARE</span>
-                    <span class="text-[#EDEDED] font-medium">RTX 3050 6GB</span>
+                    <span id="mobile-gpu-val" class="text-[#EDEDED] font-medium">Detecting...</span>
                 </div>
                 <div class="p-3 rounded-[6px] bg-[#171717] border border-[#262626]">
                     <span class="text-[#737373] block text-[10px]">PROFILE</span>
@@ -327,10 +326,10 @@
                 <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Local
                     Acceleration</span>
                 <div class="mt-1 flex items-baseline gap-2 tabular-nums">
-                    <span class="text-base font-semibold text-[#EDEDED]">CUDA fp16</span>
-                    <span class="text-xs font-mono text-[#A1A1AA]">RTX 3050</span>
+                    <span id="telemetry-accel-mode" class="text-base font-semibold text-[#EDEDED]">Detecting...</span>
+                    <span id="telemetry-gpu-name" class="text-xs font-mono text-[#A1A1AA]">--</span>
                 </div>
-                <span class="text-[11px] text-[#737373] mt-1 block">faster-whisper &amp; Chatterbox</span>
+                <span id="telemetry-engines-sub" class="text-[11px] text-[#737373] mt-1 block">Loading engine config...</span>
             </div>
 
             <div class="p-4">
@@ -410,7 +409,7 @@
                     </div>
                 </div>
                 <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">RTX 3050 VRAM</div>
+                    <div id="core-vram-label" class="text-[11px] text-[#737373]">GPU VRAM</div>
                     <div id="core-vram-val" class="text-sm font-semibold text-[#EDEDED] font-mono tabular-nums mt-0.5">
                         --</div>
                 </div>
@@ -999,11 +998,11 @@
                     class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A] text-[11px] font-mono">
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">TRANSCRIPTION</span>
-                        <span class="text-[#EDEDED]">Whisper small fp16</span>
+                        <span id="engine-whisper-val" class="text-[#EDEDED]">Loading...</span>
                     </div>
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">VOICE HOOK</span>
-                        <span class="text-[#EDEDED]">Chatterbox Male (Cloned)</span>
+                        <span id="engine-tts-val" class="text-[#EDEDED]">Loading...</span>
                     </div>
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">CLIP WINDOW</span>
@@ -1021,6 +1020,17 @@
                     <div class="text-xs text-[#A1A1AA] font-mono truncate" id="pipeline-details" role="status"
                         aria-live="polite">
                         System idle. Configure a target query or wait for Autopilot.
+                    </div>
+                </div>
+
+                <!-- Recent Content Decisions (Why) -->
+                <div class="bg-[#0A0A0A] rounded-[6px] border border-[#262626] p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373]">Recent Content Decisions (Why)</span>
+                        <button type="button" onclick="fetchPipelineDecisions()" class="text-[11px] text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer">Refresh</button>
+                    </div>
+                    <div id="pipeline-decisions-list" class="space-y-1.5 max-h-40 overflow-y-auto text-xs text-[#737373]">
+                        No decision events logged yet.
                     </div>
                 </div>
             </section>
@@ -1441,63 +1451,6 @@
             </div>
             <div id="lf-plan-detail" class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-xs text-[#737373]">Loading weekly long-form plan...</div>
         </section>
-
-        <!-- Vyro Autonomous Campaigns Section -->
-        <section id="vyro-section" class="bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
-            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#262626] pb-4">
-                <div class="space-y-1">
-                    <div class="flex items-center gap-2.5 flex-wrap">
-                        <h2 class="text-base font-semibold tracking-tight text-[#EDEDED]">Vyro Autonomous Campaigns</h2>
-                        <span id="vyro-status-badge" class="px-2 py-0.5 rounded-[4px] text-[10px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA]">ISOLATED</span>
-                    </div>
-                    <p class="text-xs text-[#737373]">Independent creator campaign discovery, compliance, publishing, and Whop payout tracking (separate from personal YouTube channel).</p>
-                </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <button type="button" onclick="importVyroCampaignPrompt()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] cursor-pointer transition-colors duration-150 ease-out">Import Brief</button>
-                    <button type="button" onclick="runVyroCycle()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] cursor-pointer transition-colors duration-150 ease-out">Run Vyro Cycle</button>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Active Campaigns</div>
-                    <div id="vyro-active-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Ready / Under Review</div>
-                    <div id="vyro-queue-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Approved / Rejected</div>
-                    <div id="vyro-review-ratio" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Verified Views</div>
-                    <div id="vyro-verified-views" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Pending / Approved</div>
-                    <div id="vyro-earnings-pending-approved" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
-                    <div class="text-[11px] text-[#737373]">Actual Payouts</div>
-                    <div id="vyro-actual-payouts" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
-                </div>
-            </div>
-
-            <div id="vyro-blockers-box" class="hidden bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3 text-xs text-[#A1A1AA] space-y-1"></div>
-
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div class="space-y-3">
-                    <div class="text-xs font-medium text-[#A1A1AA]">Campaign Opportunities &amp; Deadlines</div>
-                    <div id="vyro-campaigns-list" class="space-y-2 text-xs text-[#737373]">Loading Vyro campaigns...</div>
-                </div>
-                <div class="space-y-3">
-                    <div class="text-xs font-medium text-[#A1A1AA]">Production, Submissions &amp; Status</div>
-                    <div id="vyro-jobs-list" class="space-y-2 text-xs text-[#737373]">Loading Vyro jobs...</div>
-                </div>
-            </div>
-        </section>
     </main>
 
     <!-- New Experiment Modal -->
@@ -1536,46 +1489,6 @@
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeExperimentModal()" class="px-3 py-1.5 rounded-[6px] text-xs bg-[#171717] border border-[#262626] text-[#F5F5F5] cursor-pointer">Cancel</button>
                 <button type="button" onclick="submitNewExperiment()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-white cursor-pointer">Create Experiment</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Vyro Import Brief Modal -->
-    <div id="vyro-import-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="vyro-modal-title">
-        <div class="bg-[#111111] border border-[#262626] rounded-[8px] max-w-lg w-full p-6 space-y-4">
-            <div class="flex items-center justify-between border-b border-[#262626] pb-3">
-                <h3 id="vyro-modal-title" class="text-sm font-semibold text-[#EDEDED]">Import Vyro Campaign Brief</h3>
-                <button type="button" onclick="closeVyroImportModal()" class="text-xs text-[#737373] hover:text-[#EDEDED] cursor-pointer">Close</button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div>
-                    <label class="block text-[#A1A1AA] mb-1">Campaign Title</label>
-                    <input id="vyro-imp-title" type="text" placeholder="e.g. Podcast Clipping Sprint" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
-                </div>
-                <div>
-                    <label class="block text-[#A1A1AA] mb-1">Brand Name</label>
-                    <input id="vyro-imp-brand" type="text" placeholder="e.g. Acme" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
-                </div>
-                <div>
-                    <label class="block text-[#A1A1AA] mb-1">CPM (USD)</label>
-                    <input id="vyro-imp-cpm" type="number" step="0.1" value="2.0" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
-                </div>
-                <div>
-                    <label class="block text-[#A1A1AA] mb-1">Remaining Budget (USD)</label>
-                    <input id="vyro-imp-budget" type="number" step="10" value="1000" class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
-                </div>
-            </div>
-            <div class="text-xs">
-                <label class="block text-[#A1A1AA] mb-1">Permitted Source Video URL (if provided)</label>
-                <input id="vyro-imp-source" type="text" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-1.5 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]">
-            </div>
-            <div class="text-xs">
-                <label class="block text-[#A1A1AA] mb-1">Campaign Brief / Rules (paste plain text or JSON)</label>
-                <textarea id="vyro-imp-text" rows="4" placeholder="Paste the Vyro campaign brief text (or raw JSON) here..." class="w-full px-3 py-2 rounded-[6px] bg-[#0A0A0A] border border-[#262626] text-[#EDEDED]"></textarea>
-            </div>
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="closeVyroImportModal()" class="px-3 py-1.5 rounded-[6px] text-xs bg-[#171717] border border-[#262626] text-[#EDEDED] cursor-pointer">Cancel</button>
-                <button type="button" onclick="submitVyroImportModal()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-white cursor-pointer">Import Campaign</button>
             </div>
         </div>
     </div>
@@ -1657,15 +1570,15 @@
         <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <p>SideHustle <span id="current-year">2026</span> — Local GPU Autonomous Clipping Engine.</p>
             <div class="flex items-center gap-4 text-[#A1A1AA] text-xs font-mono">
-                <span>RTX 3050 CUDA</span>
-                <span>Whisper float16</span>
-                <span>Chatterbox + Kokoro TTS</span>
+                <span id="footer-gpu-val">GPU: Detecting...</span>
+                <span id="footer-whisper-val">Whisper</span>
+                <span id="footer-tts-val">TTS</span>
             </div>
         </div>
     </footer>
 
     <script>
-    ideos = [];
+        let allVideos = [];
         let lastVideosMeta = {};
         let allReviewClips = [];
         let selectedRatings = {};
@@ -2236,11 +2149,63 @@
                 const res = await fetch('/api/system');
                 if (!res.ok) return;
                 const sys = await res.json();
-                document.getElementById('disk-free-val').innerText = `${sys.disk_free_gb} GB`;
-                document.getElementById('temp-size-val').innerText = `Temp cache: ${sys.temp_size_mb} MB`;
-                document.getElementById('mobile-disk-free').innerText = `${sys.disk_free_gb} GB`;
+                const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+                setTxt('disk-free-val', `${sys.disk_free_gb} GB`);
+                setTxt('temp-size-val', `Temp cache: ${sys.temp_size_mb} MB`);
+                setTxt('mobile-disk-free', `${sys.disk_free_gb} GB`);
+
+                const gpuShort = sys.gpu_short || (sys.has_cuda ? 'CUDA GPU' : 'CPU Only');
+                const gpuModel = sys.gpu_model || gpuShort;
+                const gpuPill = document.getElementById('header-gpu-pill');
+                if (gpuPill) gpuPill.title = gpuModel;
+                const gpuDot = document.getElementById('header-gpu-dot');
+                if (gpuDot) gpuDot.className = `w-1.5 h-1.5 rounded-full ${sys.has_cuda ? 'bg-[#EDEDED]' : 'bg-[#525252]'}`;
+                setTxt('header-gpu-name', gpuShort);
+                setTxt('mobile-gpu-val', sys.gpu_vram_gb ? `${gpuShort} ${sys.gpu_vram_gb}GB` : gpuShort);
+                setTxt('telemetry-accel-mode', sys.has_cuda ? `CUDA ${sys.whisper_compute_type || 'fp16'}` : 'CPU Mode');
+                setTxt('telemetry-gpu-name', gpuShort);
+                setTxt('telemetry-engines-sub', `Whisper (${sys.whisper_model || 'small'}) • ${sys.tts_label || 'TTS'}`);
+                setTxt('core-vram-label', sys.has_cuda ? `${gpuShort} VRAM` : 'GPU VRAM');
+                setTxt('engine-whisper-val', `Whisper ${sys.whisper_model || 'small'} (${sys.whisper_compute_type || 'fp16'})`);
+                setTxt('engine-tts-val', sys.tts_label || 'Chatterbox');
+                setTxt('footer-gpu-val', sys.has_cuda ? `${gpuShort} CUDA` : 'CPU Only');
+                setTxt('footer-whisper-val', `Whisper ${sys.whisper_compute_type || 'fp16'}`);
+                setTxt('footer-tts-val', sys.tts_label || 'TTS');
             } catch (e) {
                 console.error("fetchSystemMetrics error:", e);
+            }
+        }
+
+        async function fetchPipelineDecisions() {
+            try {
+                const res = await fetch('/api/pipeline/decisions?limit=12');
+                if (!res.ok) return;
+                const data = await res.json();
+                const list = document.getElementById('pipeline-decisions-list');
+                if (!list) return;
+                const items = data.decisions || [];
+                if (!items.length) {
+                    list.innerHTML = '<div class="text-[#737373]">No decision events logged yet.</div>';
+                    return;
+                }
+                const badgeCls = (st) => {
+                    if (st === 'published') return 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10';
+                    if (st === 'blocked_gate' || st === 'needs_approval') return 'text-amber-400 border-amber-500/30 bg-amber-500/10';
+                    if (st === 'upload_failed' || st === 'error') return 'text-red-400 border-red-500/30 bg-red-500/10';
+                    return 'text-[#A1A1AA] border-[#262626] bg-[#171717]';
+                };
+                list.innerHTML = items.map(it => `
+                    <div class="p-2 rounded-[4px] bg-[#111111] border border-[#262626] space-y-0.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[#EDEDED] font-medium truncate">${escapeHtml(it.title || 'Untitled')}</span>
+                            <span class="px-1.5 py-0.5 rounded-[4px] border text-[10px] font-mono uppercase flex-shrink-0 ${badgeCls(it.status)}">${escapeHtml(it.status || 'info')}</span>
+                        </div>
+                        <div class="text-[11px] text-[#A1A1AA]">${escapeHtml(it.reason || '')}</div>
+                        <div class="text-[10px] font-mono text-[#737373]">${escapeHtml(it.timestamp || '')}${it.stream_source ? ' • ' + escapeHtml(it.stream_source) : ''}</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.debug('fetchPipelineDecisions skipped:', e);
             }
         }
 
@@ -2999,178 +2964,6 @@
             }
         }
 
-        async function fetchVyroStatus() {
-            try {
-                const res = await fetch('/api/vyro/status');
-                if (!res.ok) return;
-                const data = await res.json();
-                const snap = data.snapshot || {};
-                const earn = snap.earnings || {};
-
-                const el = id => document.getElementById(id);
-                const avail = snap.availability_state || 'no_campaigns_available';
-                if (el('vyro-status-badge')) {
-                    el('vyro-status-badge').innerText = avail.toUpperCase();
-                }
-                const shared = data.shared_discovery || {};
-                const sharedInfo = `Shared Engine: ${shared.sources_total ?? 0} sources • ${shared.rag_chunks_indexed ?? 0} RAG chunks • ${shared.candidates_discovered ?? 0} candidates`;
-                const monNote = snap.reason_no_work ? `${snap.reason_no_work} • ${sharedInfo}` : sharedInfo;
-                const blockersBox = el('vyro-blockers-box');
-                if (el('vyro-active-count')) el('vyro-active-count').innerText = `${snap.active_campaigns ?? 0} (${snap.india_eligible_count ?? 0} IN)`;
-                if (el('vyro-queue-count')) el('vyro-queue-count').innerText = `${snap.ready_to_publish ?? 0} / ${snap.under_review ?? 0}`;
-                if (el('vyro-review-ratio')) el('vyro-review-ratio').innerText = `${snap.approved ?? 0} / ${snap.rejected ?? 0}`;
-                if (el('vyro-verified-views')) el('vyro-verified-views').innerText = Number(earn.total_verified_views || 0).toLocaleString();
-                if (el('vyro-earnings-pending-approved')) el('vyro-earnings-pending-approved').innerText = `$${Number(earn.pending_earnings_usd || 0).toFixed(2)} / $${Number(earn.approved_earnings_usd || 0).toFixed(2)}`;
-                if (el('vyro-actual-payouts')) el('vyro-actual-payouts').innerText = `$${Number(earn.actual_payout_usd || 0).toFixed(2)}`;
-
-                const blockers = snap.blockers || [];
-                const allNotes = [monNote, ...blockers].filter(Boolean);
-                if (blockersBox) {
-                    if (allNotes.length > 0) {
-                        blockersBox.classList.remove('hidden');
-                        blockersBox.innerHTML = allNotes.map(b => `<div>• ${escapeHtml(b)}</div>`).join('');
-                    } else {
-                        blockersBox.classList.add('hidden');
-                        blockersBox.innerHTML = '';
-                    }
-                }
-
-                const cList = el('vyro-campaigns-list');
-                const camps = data.campaigns || [];
-                if (cList) {
-                    if (camps.length === 0) {
-                        cList.innerHTML = '<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#737373]">No Vyro campaigns imported yet. Click Import Brief or configure VYRO_FEED_URL.</div>';
-                    } else {
-                        cList.innerHTML = camps.slice(0, 8).map(c => {
-                            const authBtn = c.authorization_status !== 'authorized'
-                                ? `<button type="button" onclick="authorizeVyroCampaign('${escapeHtml(c.campaign_id)}')" class="px-2 py-1 rounded-[4px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] cursor-pointer">Authorize</button>`
-                                : `<span class="text-[11px] font-mono text-[#A1A1AA]">AUTHORIZED</span>`;
-                            const licWarn = c.unusual_license_flag ? '<span class="text-[10px] font-mono text-[#F59E0B] ml-2">[UNUSUAL LICENSE]</span>' : '';
-                            return `<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] flex items-center justify-between gap-3">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-medium text-[#EDEDED] truncate">${escapeHtml(c.title)}${licWarn}</div>
-                                    <div class="text-[11px] text-[#737373] font-mono tabular-nums">$${Number(c.cpm_usd || 0).toFixed(2)} CPM • $${Number(c.remaining_budget_usd || 0).toFixed(0)} left • Score ${Number(c.opportunity_score || 0).toFixed(0)} • ${escapeHtml(c.eligibility_status || 'unknown')}</div>
-                                </div>
-                                <div class="flex-shrink-0">${authBtn}</div>
-                            </div>`;
-                        }).join('');
-                    }
-                }
-
-                const jList = el('vyro-jobs-list');
-                const jobs = data.jobs || [];
-                if (jList) {
-                    if (jobs.length === 0) {
-                        jList.innerHTML = '<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#737373]">No Vyro clip jobs yet.</div>';
-                    } else {
-                        jList.innerHTML = jobs.slice(0, 8).map(j => `
-                            <div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] flex items-center justify-between gap-3">
-                                <div class="min-w-0">
-                                    <div class="text-xs font-medium text-[#EDEDED] truncate">${escapeHtml(j.title || j.job_id)}</div>
-                                    <div class="text-[11px] text-[#737373] font-mono">${escapeHtml(j.platform)} • ${escapeHtml(j.state)}</div>
-                                </div>
-                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-[4px] bg-[#171717] border border-[#262626] text-[#A1A1AA]">${escapeHtml(j.submission_id || j.job_id)}</span>
-                            </div>
-                        `).join('');
-                    }
-                }
-            } catch (e) {
-                console.debug('Vyro status fetch skipped:', e);
-            }
-        }
-
-        async function runVyroCycle() {
-            try {
-                const res = await fetch('/api/vyro/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({allow_heavy: true})});
-                const data = await res.json();
-                showToast('Vyro Cycle', `Status: ${data.status || 'done'}`, 'info');
-                fetchVyroStatus();
-            } catch (e) {
-                showToast('Vyro Error', String(e), 'error');
-            }
-        }
-
-        async function authorizeVyroCampaign(campaignId) {
-            try {
-                const res = await fetch(`/api/vyro/campaigns/${encodeURIComponent(campaignId)}/authorize`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({authorized: true, notes: 'Explicitly authorized from dashboard'})
-                });
-                if (res.ok) {
-                    showToast('Campaign Authorized', `Authorized ${campaignId} for autonomous production.`, 'success');
-                    fetchVyroStatus();
-                }
-            } catch (e) {
-                showToast('Authorization Failed', String(e), 'error');
-            }
-        }
-
-        function importVyroCampaignPrompt() {
-            const modal = document.getElementById('vyro-import-modal');
-            if (modal) modal.classList.remove('hidden');
-        }
-
-        function closeVyroImportModal() {
-            const modal = document.getElementById('vyro-import-modal');
-            if (modal) modal.classList.add('hidden');
-        }
-
-        async function submitVyroImportModal() {
-            const title = (document.getElementById('vyro-imp-title')?.value || '').trim();
-            const brand = (document.getElementById('vyro-imp-brand')?.value || '').trim();
-            const cpm = parseFloat(document.getElementById('vyro-imp-cpm')?.value || '0') || 0;
-            const budget = parseFloat(document.getElementById('vyro-imp-budget')?.value || '0') || 0;
-            const sourceUrl = (document.getElementById('vyro-imp-source')?.value || '').trim();
-            const rawText = (document.getElementById('vyro-imp-text')?.value || '').trim();
-
-            let body = null;
-            if (rawText.startsWith('{') || rawText.startsWith('[')) {
-                try {
-                    const parsed = JSON.parse(rawText);
-                    body = Array.isArray(parsed) ? {campaigns: parsed} : (parsed.campaigns ? parsed : {campaigns: [parsed]});
-                } catch (e) {
-                    showToast('Invalid JSON', String(e), 'error');
-                    return;
-                }
-            } else if (title) {
-                body = {
-                    title,
-                    brand_name: brand,
-                    cpm_usd: cpm,
-                    total_budget_usd: budget,
-                    remaining_budget_usd: budget,
-                    source_urls: sourceUrl ? [sourceUrl] : [],
-                    platforms: ['youtube_shorts'],
-                    brief_text: rawText || title,
-                    disclosures_required: ['#ad']
-                };
-            } else if (rawText) {
-                body = {raw_text: rawText, brand_name: brand, cpm_usd: cpm, remaining_budget_usd: budget};
-            } else {
-                showToast('Missing Details', 'Enter a Campaign Title or paste the brief text.', 'warning');
-                return;
-            }
-
-            try {
-                const res = await fetch('/api/vyro/campaigns/import', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(body)
-                });
-                if (res.ok) {
-                    closeVyroImportModal();
-                    showToast('Vyro Brief Imported', 'Campaign evaluated and added to Vyro queue.', 'success');
-                    fetchVyroStatus();
-                } else {
-                    const err = await res.json();
-                    showToast('Import Failed', err.detail || 'Could not import campaign.', 'error');
-                }
-            } catch (e) {
-                showToast('Import Error', String(e), 'error');
-            }
-        }
-
         async function fetchIntelligenceDashboard() {
             try {
                 const res = await fetch('/api/intelligence/dashboard');
@@ -3445,7 +3238,7 @@
             fetchReviewClips();
             fetchLogs();
             fetchStatus();
-            fetchVyroStatus();
+            fetchPipelineDecisions();
             fetchIntelligenceDashboard();
             fetchTrendsDashboard();
             fetchExplorationStatus();
@@ -3462,11 +3255,11 @@
             setInterval(fetchLogs, 2500);
             setInterval(fetchSettings, 5000);
             setInterval(fetchVideos, 5000);
+            setInterval(fetchPipelineDecisions, 10000);
             setInterval(fetchChannelInsights, 30000);
             setInterval(fetchBenchmarkStats, 8000);
             setInterval(fetchReviewClips, 8000);
             setInterval(fetchSystemMetrics, 15000);
-            setInterval(fetchVyroStatus, 15000);
             setInterval(checkCheckpoint, 5000);
         }
 
