@@ -186,3 +186,18 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Immutable Content Origin Attribution (`src/analytics/growth_db.py`, `src/upload/publishing_queue.py`):** Tagged `uploaded_clips`, `analytics_snapshots`, `clip_evaluations`, and `publishing_jobs` with `content_origin` (`REGULAR` | `VYRO_CAMPAIGN` | `OTHER`) + `campaign_id`, plus `get_origin_performance_comparison()` (keeping campaign earnings strictly separate in `logs/vyro_pipeline.db`).
 - [x] **Unified Publishing Decision Engine (`src/core/publishing_coordinator.py`, `GET /api/publishing/coordinator`):** Coordinates `REGULAR` and `VYRO_CAMPAIGN` uploads on the same channel calendar (daily/weekly caps, Vyro share cap, `90m` upload spacing, regular-video displacement protection, and automatic Vyro throttling if channel retention/subs drop while surfacing deadline conflicts).
 - [x] **Shared YouTube Channel Publishing (`src/vyro/publisher.py`, `src/vyro/compliance.py`):** Routes Vyro YouTube Shorts through the shared `PublishingQueue` & `YouTubeAPIScheduler` (`delete_after_verify=False` to preserve Vyro source files), verified by `tests/test_shared_channel_boundary.py`.
+
+---
+
+## Master Upgrade — Adaptive Content Intelligence, Long-Form & Multi-Channel Learning (`Tested`)
+
+- [x] **Phase 0 — Backup & Vyro Operational Archive (`DORMANT_REGION_UNAVAILABLE`):** Backed up all DBs (`logs/backups/backup_20261230_101727`), audited live `growth_intelligence.db` (18,679 snapshots, 472 evals, 113 linked videos, 0 populated learning records), and archived Vyro (`set_dormant()` / `reactivate()`) without deleting code/records/UI.
+- [x] **Phase 1 — Adaptive Learning Engine (`src/intelligence/learning_engine.py`):** Added `prediction_records`, `prediction_evaluations`, `model_versions`, and `learning_audit_log`; backfilled 113 linked videos (legacy MAE `61.62` pts, calibration `38.38`, `113/113` overestimated) and generated 5 evidence-backed `learning_discoveries`.
+- [x] **Phase 2 — 15-Dimension Format-Aware Scoring (`src/intelligence/scoring_engine.py`):** Separate `shorts` vs `long_form` profiles with anti-concealment weakness flags.
+- [x] **Phase 3 — Dynamic Content Identity Discovery (`src/intelligence/identity_engine.py`):** Discovered 10 recurring identities (`8` unclustered) with full lifecycle (`emerging`/`established`/`declining`/`experimental`/`merged`/`split`/`retired`).
+- [x] **Phase 4 — Hook, Context & First-Second Intelligence (`src/intelligence/hook_intelligence.py`):** Populated 13 hook patterns with real metrics and opening dead-air/generic-intro/payoff checks.
+- [x] **Phase 5 — Returning-Viewer & Audience-Loyalty (`src/intelligence/loyalty_engine.py`):** Honest missing-safe loyalty analysis (`None` preserved when returning-viewer scope absent) and continuity opportunities.
+- [x] **Phase 6 — Long-Form Workflow & Shorts-to-Long-Form Bridge (`src/intelligence/longform_engine.py`):** Evaluated top Shorts into 5 `longform_opportunities` with outlines and separate long-form metrics.
+- [x] **Phase 7–9 — Multi-Channel Telemetry & Shared Learning (`src/intelligence/telemetry_service.py`):** Defaults `DETAILED`, `INDEFINITE` local retention, `keep_local_metrics=True`, `auto_apply_validated_improvements=True`, strict allowlist blocking credentials/raw comments/scripts/owners, consent withdrawal, 3-layer validation, and auto-rollback on regression.
+- [x] **Phase 10–11 — Dashboard, API & Tests (`/api/intelligence/*`, `#intelligence-section`, `tests/test_master_intelligence.py`):** Verified end-to-end.
+- [ ] **Phase 12 — External Research & Data-Source Integration (`DEFERRED`):** Intentionally deferred until internal/multi-channel learning matures.

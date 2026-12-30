@@ -89,6 +89,13 @@ class VyroPipelineOrchestrator:
 
     def run_autonomous_cycle(self, allow_heavy_production: bool = True, max_jobs_per_cycle: int = 1) -> Dict[str, Any]:
         """Runs discovery, ranking, retry recovery, and (if resources permit) clip production."""
+        mon = self.discovery.get_monitor_state()
+        if mon.get("availability_state") == "DORMANT_REGION_UNAVAILABLE":
+            return {
+                "status": "dormant",
+                "reason": mon.get("reason_no_work", "Vyro archived operationally (DORMANT_REGION_UNAVAILABLE)."),
+                "snapshot": self.get_status_snapshot(),
+            }
         if self.rm.is_emergency_stopped():
             return {"status": "paused", "reason": "Emergency stop is active."}
 

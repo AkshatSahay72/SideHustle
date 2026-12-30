@@ -1599,6 +1599,80 @@ def get_publishing_coordinator_status():
     return UnifiedPublishingCoordinator().get_dashboard_summary()
 
 
+# --- Adaptive Intelligence, Long-Form & Multi-Channel Telemetry ---
+
+@app.get("/api/intelligence/dashboard")
+def get_intelligence_dashboard():
+    from src.intelligence import (
+        AdaptiveLearningEngine,
+        DynamicIdentityEngine,
+        HookContextAnalyzer,
+        AudienceLoyaltyEngine,
+        LongFormWorkflowEngine,
+        MultiChannelTelemetryService,
+    )
+    from src.vyro.discovery import VyroCampaignDiscovery
+
+    return {
+        "learning": AdaptiveLearningEngine().get_prediction_accuracy_report(),
+        "identities": DynamicIdentityEngine().list_identities(),
+        "hooks": HookContextAnalyzer().refresh_hook_stats(),
+        "loyalty": AudienceLoyaltyEngine().analyze_loyalty(),
+        "longform_opportunities": LongFormWorkflowEngine().list_opportunities(limit=10),
+        "telemetry": MultiChannelTelemetryService().get_settings(),
+        "vyro_state": VyroCampaignDiscovery().get_monitor_state(),
+    }
+
+
+@app.post("/api/intelligence/sync")
+def sync_intelligence_engine():
+    from src.intelligence import (
+        AdaptiveLearningEngine,
+        DynamicIdentityEngine,
+        HookContextAnalyzer,
+        LongFormWorkflowEngine,
+    )
+
+    return {
+        "learning": AdaptiveLearningEngine().sync_and_evaluate_historical(),
+        "identities": DynamicIdentityEngine().discover_identities(),
+        "hooks_count": len(HookContextAnalyzer().refresh_hook_stats()),
+        "longform_created": len(LongFormWorkflowEngine().evaluate_shorts_for_longform(min_views=15, limit=5)),
+    }
+
+
+@app.get("/api/intelligence/telemetry")
+def get_telemetry_settings():
+    from src.intelligence import MultiChannelTelemetryService
+    return MultiChannelTelemetryService().get_settings()
+
+
+@app.post("/api/intelligence/telemetry")
+def update_telemetry_settings(payload: Dict[str, Any]):
+    from src.intelligence import MultiChannelTelemetryService
+    try:
+        return MultiChannelTelemetryService().update_settings(
+            telemetry_mode=payload.get("telemetry_mode"),
+            local_retention=payload.get("local_retention"),
+            keep_local_metrics=payload.get("keep_local_metrics"),
+            auto_apply_validated_improvements=payload.get("auto_apply_validated_improvements"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/vyro/dormant")
+def archive_vyro_dormant():
+    from src.vyro.discovery import VyroCampaignDiscovery
+    return VyroCampaignDiscovery().set_dormant()
+
+
+@app.post("/api/vyro/reactivate")
+def reactivate_vyro():
+    from src.vyro.discovery import VyroCampaignDiscovery
+    return VyroCampaignDiscovery().reactivate()
+
+
 @app.post("/api/vyro/campaigns/import")
 def import_vyro_campaigns(payload: Dict[str, Any]):
     from src.vyro.discovery import VyroCampaignDiscovery

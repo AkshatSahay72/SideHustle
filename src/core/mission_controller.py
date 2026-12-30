@@ -93,6 +93,7 @@ class DailyMissionController:
 
             vyro_snap = VyroPipelineOrchestrator(resource_manager=self.rm).get_status_snapshot()
             vyro_summary = {
+                "availability_state": vyro_snap.get("availability_state", "no_campaigns_available"),
                 "active_campaigns": vyro_snap.get("active_campaigns", 0),
                 "pending_authorization": vyro_snap.get("pending_authorization", 0),
                 "ready_to_publish": vyro_snap.get("ready_to_publish", 0),
@@ -101,7 +102,8 @@ class DailyMissionController:
                 "pending_earnings_usd": (vyro_snap.get("earnings") or {}).get("pending_earnings_usd", 0.0),
                 "blockers": vyro_snap.get("blockers", []),
             }
-            if action == "goal_met_standby" and vyro_snap.get("active_campaigns", 0) > 0 and heavy_ok:
+            is_vyro_dormant = vyro_snap.get("availability_state") == "DORMANT_REGION_UNAVAILABLE"
+            if (not is_vyro_dormant) and action == "goal_met_standby" and vyro_snap.get("active_campaigns", 0) > 0 and heavy_ok:
                 action = "run_vyro_cycle"
                 reason = "Personal channel daily goal met; spare capacity allocated to active Vyro campaigns."
         except Exception as err:

@@ -1219,6 +1219,63 @@
             </div>
         </section>
 
+        <!-- Adaptive Intelligence, Long-Form & Multi-Channel Learning -->
+        <section id="intelligence-section" class="bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#262626] pb-4">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h2 class="text-base font-semibold tracking-tight text-[#EDEDED]">Adaptive Intelligence &amp; Continuous Learning</h2>
+                        <span id="intel-model-badge" class="px-2 py-0.5 rounded-[4px] text-[10px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA]">score_v3.0</span>
+                    </div>
+                    <p class="text-xs text-[#737373]">Prediction-vs-actual calibration, dynamic content identities, hook library, long-form opportunities, and privacy-safe telemetry.</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <select id="intel-telemetry-mode" onchange="updateTelemetryMode(this.value)" class="px-2.5 py-1.5 rounded-[6px] text-xs font-medium bg-[#171717] border border-[#262626] text-[#EDEDED] cursor-pointer">
+                        <option value="DETAILED">Telemetry: DETAILED</option>
+                        <option value="AGGREGATED">Telemetry: AGGREGATED</option>
+                        <option value="OFF">Telemetry: OFF</option>
+                    </select>
+                    <button type="button" onclick="syncIntelligenceEngine()" class="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] cursor-pointer transition-colors duration-150 ease-out">Sync Learning</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Evaluated Videos</div>
+                    <div id="intel-eval-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Prediction MAE</div>
+                    <div id="intel-mae" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Calibration</div>
+                    <div id="intel-cal" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Identities</div>
+                    <div id="intel-identities-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Long-Form Queue</div>
+                    <div id="intel-lf-count" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1 tabular-nums">--</div>
+                </div>
+                <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-3">
+                    <div class="text-[11px] text-[#737373]">Local Retention</div>
+                    <div id="intel-retention-mode" class="text-sm font-semibold font-mono text-[#EDEDED] mt-1">INDEFINITE</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                <div class="space-y-2">
+                    <div class="font-medium text-[#A1A1AA]">Recent Evidence-Backed Discoveries</div>
+                    <div id="intel-discoveries-list" class="space-y-1.5 text-[#737373]">Loading discoveries...</div>
+                </div>
+                <div class="space-y-2">
+                    <div class="font-medium text-[#A1A1AA]">Long-Form Opportunities (from Top Shorts)</div>
+                    <div id="intel-lf-list" class="space-y-1.5 text-[#737373]">Loading opportunities...</div>
+                </div>
+            </div>
+        </section>
+
         <!-- Vyro Autonomous Campaigns Section -->
         <section id="vyro-section" class="bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-6">
             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#262626] pb-4">
@@ -2906,6 +2963,68 @@
             }
         }
 
+        async function fetchIntelligenceDashboard() {
+            try {
+                const res = await fetch('/api/intelligence/dashboard');
+                if (!res.ok) return;
+                const d = await res.json();
+                const lr = d.learning || {};
+                const tel = d.telemetry || {};
+                const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+                setTxt('intel-model-badge', lr.active_model_version?.model_version || 'score_v3.0');
+                setTxt('intel-eval-count', lr.evaluated_count ?? 0);
+                setTxt('intel-mae', lr.mae != null ? `${lr.mae} pts` : '--');
+                setTxt('intel-cal', lr.calibration_avg != null ? `${lr.calibration_avg}%` : '--');
+                setTxt('intel-identities-count', (d.identities || []).length);
+                setTxt('intel-lf-count', (d.longform_opportunities || []).length);
+                setTxt('intel-retention-mode', tel.local_retention || 'INDEFINITE');
+                const sel = document.getElementById('intel-telemetry-mode');
+                if (sel && tel.telemetry_mode) sel.value = tel.telemetry_mode;
+
+                const dList = document.getElementById('intel-discoveries-list');
+                const discs = lr.recent_discoveries || [];
+                if (dList) {
+                    dList.innerHTML = discs.length
+                        ? discs.slice(0, 5).map(x => `<div class="p-2.5 bg-[#0A0A0A] border border-[#262626] rounded-[6px]"><span class="font-mono text-[10px] text-[#A1A1AA] mr-1.5">[${escapeHtml(x.record_type)}]</span>${escapeHtml(x.observation)}</div>`).join('')
+                        : '<div class="p-2.5 bg-[#0A0A0A] border border-[#262626] rounded-[6px]">No discoveries yet. Click Sync Learning.</div>';
+                }
+                const lfList = document.getElementById('intel-lf-list');
+                const opps = d.longform_opportunities || [];
+                if (lfList) {
+                    lfList.innerHTML = opps.length
+                        ? opps.slice(0, 5).map(x => `<div class="p-2.5 bg-[#0A0A0A] border border-[#262626] rounded-[6px] flex justify-between gap-2"><span class="truncate text-[#EDEDED]">${escapeHtml(x.topic)}</span><span class="font-mono text-[11px] text-[#A1A1AA] flex-shrink-0">Score ${Number(x.longform_score || 0).toFixed(0)}</span></div>`).join('')
+                        : '<div class="p-2.5 bg-[#0A0A0A] border border-[#262626] rounded-[6px]">No long-form candidates yet.</div>';
+                }
+            } catch (e) {
+                console.debug('fetchIntelligenceDashboard skipped:', e);
+            }
+        }
+
+        async function syncIntelligenceEngine() {
+            try {
+                const res = await fetch('/api/intelligence/sync', {method: 'POST'});
+                if (res.ok) {
+                    showToast('Intelligence Synced', 'Predictions, discoveries, identities, and long-form queue updated.', 'success');
+                    fetchIntelligenceDashboard();
+                }
+            } catch (e) {
+                showToast('Sync Error', String(e), 'error');
+            }
+        }
+
+        async function updateTelemetryMode(mode) {
+            try {
+                const res = await fetch('/api/intelligence/telemetry', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({telemetry_mode: mode})
+                });
+                if (res.ok) showToast('Telemetry Updated', `Sharing mode set to ${mode}. Local retention unchanged.`, 'info');
+            } catch (e) {
+                showToast('Telemetry Error', String(e), 'error');
+            }
+        }
+
         function init() {
             validateInputType(document.getElementById('target-query').value);
             fetchSettings();
@@ -2917,6 +3036,7 @@
             fetchLogs();
             fetchStatus();
             fetchVyroStatus();
+            fetchIntelligenceDashboard();
             checkCheckpoint();
 
             setInterval(fetchStatus, 2000);

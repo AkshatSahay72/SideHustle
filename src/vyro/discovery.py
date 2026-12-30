@@ -49,8 +49,48 @@ class VyroCampaignDiscovery:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
 
+    def is_dormant(self) -> bool:
+        return self.get_monitor_state().get("availability_state") == "DORMANT_REGION_UNAVAILABLE"
+
+    def set_dormant(self, reason: str = "Vyro archived operationally: campaigns unavailable in India.") -> Dict[str, Any]:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        state = {
+            "last_successful_check": self.get_monitor_state().get("last_successful_check"),
+            "last_attempt_at": now_iso,
+            "availability_state": "DORMANT_REGION_UNAVAILABLE",
+            "reason_no_work": reason,
+            "india_eligible_count": 0,
+            "reactivatable": True,
+        }
+        self._save_monitor_state(state)
+        return state
+
+    def reactivate(self) -> Dict[str, Any]:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        state = {
+            "last_successful_check": self.get_monitor_state().get("last_successful_check"),
+            "last_attempt_at": now_iso,
+            "availability_state": "no_campaigns_available",
+            "reason_no_work": "Reactivated; ready for discovery.",
+            "india_eligible_count": 0,
+            "reactivatable": True,
+        }
+        self._save_monitor_state(state)
+        return state
+
     def run_discovery_cycle(self) -> Dict[str, Any]:
         """Runs a non-destructive discovery & monitoring cycle with explicit availability states."""
+        if self.is_dormant():
+            mon = self.get_monitor_state()
+            return {
+                "status": "dormant",
+                "discovered": 0,
+                "updated": 0,
+                "alerts": [],
+                "active_campaigns": 0,
+                "monitor_state": mon,
+                "campaigns": [],
+            }
         discovered = 0
         updated = 0
         alerts: List[str] = []
