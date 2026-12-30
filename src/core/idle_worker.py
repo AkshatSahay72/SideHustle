@@ -35,20 +35,54 @@ class CoreIdleWorker:
         """Executes at most one due task sequentially if operating profile & resources permit."""
         if self.rm.is_emergency_stopped():
             return {"status": "paused", "reason": "Emergency stop active"}
-        mode = self.rm.get_mode()
-        if mode == OperatingMode.ECO:
-            return {"status": "standby", "reason": "Eco mode active"}
 
+        mode = self.rm.get_mode()
         snap = self.rm.get_snapshot()
+        light_ok, _ = self.rm.can_run_task_priority("light", snapshot=snap)
         heavy_ok, _ = self.rm.can_run_task_priority("heavy", snapshot=snap)
         profile = self.rm.get_schedule_profile()
         is_overnight = self.rm.is_overnight_window()
         idle_sec = float(snap.get("idle_seconds") or 0.0)
 
-        # Enqueue recurring daily Core Development & Daily Report milestones (deduplicated per day)
+        if not light_ok:
+            return {"status": "standby", "reason": "Light resource floor not met"}
+
+        # Enqueue recurring hands-free autonomous tasks (deduplicated per day / 6h / week)
         try:
             from datetime import datetime, timezone
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            now_utc = datetime.now(timezone.utc)
+            today = now_utc.strftime("%Y-%m-%d")
+            trend_slot = f"{today}_h{now_utc.hour // 6}"
+            iso = now_utc.isocalendar()
+            week_key = f"{iso.year}-W{iso.week:02d}"
+
+            self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="refresh_trends",
+                payload={},
+                priority=5,
+                dedup_key=f"trends_{trend_slot}",
+                task_type="trend_research",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="learning_datascience",
+                skill_name="sync_intelligence",
+                payload={},
+                priority=5,
+                dedup_key=f"intel_sync_{today}",
+                task_type="continuous_learning",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="plan_weekly_longform",
+                payload={},
+                priority=4,
+                dedup_key=f"longform_plan_{week_key}",
+                task_type="longform_planning",
+                resource_tier="light",
+            )
             self.ts.enqueue(
                 workspace_id="core_development",
                 skill_name="run_core_improvement_cycle",
@@ -71,9 +105,11 @@ class CoreIdleWorker:
         except Exception as e:
             logger.debug(f"[SideHustleCore] Recurring milestone enqueue skipped: {e}")
 
-        # In College Schedule daytime, only run heavy jobs if user is idle (>= 120s) or overnight
-        allow_heavy = heavy_ok and (
-            profile == ScheduleProfile.EXTENDED_24_7 or is_overnight or idle_sec >= 120.0
+        # Heavy GPU jobs require non-ECO mode + healthy headroom + (Extended 24/7 or overnight or idle >= 120s)
+        allow_heavy = (
+            mode != OperatingMode.ECO
+            and heavy_ok
+            and (profile == ScheduleProfile.EXTENDED_24_7 or is_overnight or idle_sec >= 120.0)
         )
         return self.ts.run_next_due_task(self.sb, allow_heavy=allow_heavy)
 

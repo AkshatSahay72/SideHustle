@@ -361,11 +361,23 @@ class TaskScheduler:
                     retries = int(chosen.get("retries", 0))
                     max_r = int(chosen.get("max_retries", 2))
                     next_status = "pending" if retries < max_r else "failed"
+                    err_msg = str(exec_res.get("error", "Execution error"))
                     conn.execute(
                         "UPDATE core_tasks SET status=?, retries=retries+1, last_error=?, updated_at=? WHERE id=?",
-                        (next_status, exec_res.get("error", "Execution error"), end_ts, task_id),
+                        (next_status, err_msg, end_ts, task_id),
                     )
-                    return {"status": next_status, "task_id": task_id, "error": exec_res.get("error")}
+                    # Auto-record structured mistake lesson in MemoryBrain for self-improvement
+                    try:
+                        skill_brain.mb.store_memory(
+                            workspace_id=chosen["workspace_id"],
+                            memory_type="mistake_lesson",
+                            title=f"Failure in {chosen['skill_name']} (task #{task_id})",
+                            content=f"status={next_status} retry={retries + 1}/{max_r} error={err_msg[:300]}",
+                            importance=0.8,
+                        )
+                    except Exception:
+                        pass
+                    return {"status": next_status, "task_id": task_id, "error": err_msg}
         finally:
             if is_heavy:
                 rm.release_heavy_lock(owner=f"task_{task_id}")

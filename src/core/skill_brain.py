@@ -295,6 +295,69 @@ class SkillBrain:
                 timeout_sec=30.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="refresh_trends",
+                description="Fetch public RSS trends into TrendIntelligenceAgent without cloud AI or scraping bypass.",
+                input_schema={},
+                output_schema={"status": "str", "ingested": "int"},
+                handler=lambda _: self._handle_refresh_trends(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="sync_intelligence",
+                description="Backfill predictions vs actuals, refresh identities/hooks, and calibrate scoring model out-of-sample.",
+                input_schema={},
+                output_schema={"evaluated_videos": "int"},
+                handler=lambda _: self._handle_sync_intelligence(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=45.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="plan_weekly_longform",
+                description="Evaluate Shorts-to-long-form opportunities and plan the 1/week long-form video experiment.",
+                input_schema={},
+                output_schema={"week_key": "str", "status": "str"},
+                handler=lambda _: self._handle_plan_weekly_longform(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_refresh_trends() -> Dict[str, Any]:
+        from src.intelligence.trend_agent import TrendIntelligenceAgent
+        return TrendIntelligenceAgent().refresh_from_public_feeds()
+
+    @staticmethod
+    def _handle_sync_intelligence() -> Dict[str, Any]:
+        from src.intelligence import (
+            AdaptiveLearningEngine,
+            DynamicIdentityEngine,
+            HookContextAnalyzer,
+            LongFormWorkflowEngine,
+        )
+        le = AdaptiveLearningEngine()
+        res = le.sync_and_evaluate_historical()
+        cal = le.calibrate_model()
+        ids = DynamicIdentityEngine().discover_identities()
+        HookContextAnalyzer().refresh_hook_stats()
+        LongFormWorkflowEngine().evaluate_shorts_for_longform(min_views=15, limit=5)
+        return {
+            "evaluated_videos": res["accuracy"]["evaluated_count"],
+            "calibration_status": cal.get("status"),
+            "identities_count": ids["identities_count"],
+        }
+
+    @staticmethod
+    def _handle_plan_weekly_longform() -> Dict[str, Any]:
+        from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+        return WeeklyLongFormScheduler().plan_current_week()
 
     @staticmethod
     def _handle_core_improvement(params: Dict[str, Any]) -> Dict[str, Any]:
