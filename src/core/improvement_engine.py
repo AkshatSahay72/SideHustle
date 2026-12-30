@@ -228,14 +228,16 @@ class CoreImprovementEngine:
                 from src.core.memory_brain import MemoryBrain
                 mb = MemoryBrain()
                 for cat, info in grouped.items():
-                    mb.save_memory(
+                    mb.store_memory(
                         workspace_id="core_development",
-                        category="mistake_lesson",
+                        memory_type="mistake_lesson",
+                        title=f"Recurring {cat} (x{info['count']})",
                         content=f"[{cat} x{info['count']}] Mistake: {info['sample']} | Improve: {info['action']}",
-                        metadata={"category": cat, "occurrences": info["count"]},
+                        importance=min(0.95, 0.55 + 0.08 * int(info["count"])),
+                        embed_now=False,
                     )
-            except Exception:
-                pass
+            except Exception as mb_err:
+                logger.debug(f"[SelfLearn] MemoryBrain store skipped: {mb_err}")
 
         return {
             "status": "learned",

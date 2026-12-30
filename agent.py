@@ -74,7 +74,8 @@ class AutoClipperAgent:
         target_clips: int = 1,
         upload_after_render: bool = False,
         relentless_goal_mode: bool = True,
-        min_virality_score: int = 60
+        min_virality_score: int = 60,
+        use_learning_selector: bool = True,
     ):
         self.query_or_url = query_or_url or TARGET_SEARCH_QUERY
         self.chunk_seconds = chunk_seconds
@@ -83,6 +84,8 @@ class AutoClipperAgent:
         self.upload_after_render = upload_after_render
         self.relentless_goal_mode = relentless_goal_mode
         self.min_virality_score = min_virality_score
+        self.use_learning_selector = bool(use_learning_selector)
+        self._last_query_selection: Dict[str, Any] = {}
 
         self.downloader = VideoDownloader(TEMP_DIR)
         self.audio_scanner = AudioLoudnessScanner()
@@ -290,6 +293,38 @@ class AutoClipperAgent:
                         round_num += 1
 
         query_iter = query_generator()
+        query_meta_map: Dict[str, Dict[str, Any]] = {}
+        if not is_direct_url and self.use_learning_selector:
+            try:
+                from src.intelligence.query_selector import AdaptiveQuerySelector
+                raw_pool = []
+                for _ in range(18):
+                    try:
+                        raw_pool.append(next(query_iter))
+                    except StopIteration:
+                        break
+                selector = AdaptiveQuerySelector(enabled=self.use_learning_selector)
+                ranked = selector.select_next_queries(raw_pool, limit=len(raw_pool) + 2, include_urgent_news=True)
+                for rec in ranked:
+                    query_meta_map[rec["adjusted_query"]] = rec
+                prioritized_queries = [rec["adjusted_query"] for rec in ranked]
+                logger.info(
+                    f"[QuerySelector] Ranked {len(prioritized_queries)} queries "
+                    f"(urgent={sum(1 for r in ranked if r['bucket']=='urgent_news')}, "
+                    f"proven={sum(1 for r in ranked if r['bucket']=='proven')}, "
+                    f"exp={sum(1 for r in ranked if r['bucket']=='experimental')})."
+                )
+
+                def _prioritized_iter():
+                    for pq in prioritized_queries:
+                        yield pq
+                    for rem in query_iter:
+                        yield rem
+
+                query_iter = _prioritized_iter()
+            except Exception as qs_err:
+                logger.warning(f"[QuerySelector] Fallback to baseline query order: {qs_err}")
+
         created_clips = []
         streams_evaluated = 0
         total_slots_tested = 0
@@ -319,6 +354,11 @@ class AutoClipperAgent:
                     break
 
             curr_count = self._get_progress_count(created_clips)
+            self._last_query_selection = query_meta_map.get(active_query, {})
+            if self._last_query_selection:
+                qs_b = self._last_query_selection.get("bucket", "")
+                qs_s = self._last_query_selection.get("selection_score", "")
+                logger.info(f"[QuerySelector] Selected '{active_query[:55]}' (bucket={qs_b}, score={qs_s})")
             loop_desc = f"[Goal Loop #{loop_iteration}] Hunting to {target_mode_label} clip {curr_count+1}/{self.target_clips} (Min Score: {self.min_virality_score}+): '{active_query[:35]}'"
             update_progress(1, "Ingest", "in_progress", loop_desc)
 
@@ -912,6 +952,10 @@ class AutoClipperAgent:
                                 "visual_model": visual_model,
                                 "visual_scene_count": visual_scene_count,
                                 "has_burned_captions": has_burned_captions,
+                                "query_used": active_query,
+                                "query_selection_score": self._last_query_selection.get("selection_score"),
+                                "query_bucket": self._last_query_selection.get("bucket"),
+                                "query_model_version": self._last_query_selection.get("model_version"),
                             },
                         )
 
