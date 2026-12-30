@@ -111,6 +111,249 @@ class AdaptiveQuerySelector:
         self._cache_ts: float = 0.0
         self._cached_state: Optional[Dict[str, Any]] = None
         self._selection_counter: int = 0
+        self._init_attribution_schema()
+
+    def _init_attribution_schema(self) -> None:
+        """Creates the backward-compatible query_attribution table inside existing growth_intelligence.db."""
+        conn = None
+        try:
+            conn = self.growth_db._connect()
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS query_attribution (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    video_id TEXT DEFAULT '',
+                    source_video_id TEXT DEFAULT '',
+                    clip_key TEXT DEFAULT '',
+                    original_query TEXT NOT NULL,
+                    adjusted_query TEXT NOT NULL,
+                    query_selection_score REAL,
+                    selection_bucket TEXT DEFAULT 'unknown',
+                    evidence_tier TEXT DEFAULT 'unknown',
+                    selector_version TEXT DEFAULT 'qsel_v1.0',
+                    model_version TEXT DEFAULT 'baseline_heuristic',
+                    content_pillar TEXT DEFAULT '',
+                    presentation_format TEXT DEFAULT 'short_commentary',
+                    selection_reasons_json TEXT DEFAULT '{}',
+                    outcome_status TEXT DEFAULT 'selected',
+                    published_at TEXT DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_qa_video ON query_attribution(video_id);
+                CREATE INDEX IF NOT EXISTS idx_qa_bucket ON query_attribution(selection_bucket, created_at);
+                """
+            )
+            conn.commit()
+        except Exception as e:
+            logger.debug(f"[QuerySelector] Attribution schema init skipped: {e}")
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def record_attribution(
+        self,
+        *,
+        selection_meta: Optional[Dict[str, Any]],
+        video_id: str = "",
+        source_video_id: str = "",
+        clip_key: str = "",
+        content_pillar: str = "",
+        presentation_format: str = "short_commentary",
+        outcome_status: str = "selected",
+        published_at: str = "",
+    ) -> Optional[int]:
+        """Appends a query-to-upload attribution record without overwriting historical predictions."""
+        meta = selection_meta or {}
+        orig_q = str(meta.get("original_query") or meta.get("adjusted_query") or "").strip()
+        if not orig_q:
+            return None
+        adj_q = str(meta.get("adjusted_query") or orig_q).strip()
+        reasons = {
+            "positive_signals": meta.get("positive_signals") or [],
+            "negative_signals": meta.get("negative_signals") or [],
+            "lesson_ids": meta.get("lesson_ids") or [],
+            "trend_ids": meta.get("trend_ids") or [],
+        }
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn = None
+        try:
+            conn = self.growth_db._connect()
+            cur = conn.execute(
+                """
+                INSERT INTO query_attribution (
+                    video_id, source_video_id, clip_key, original_query, adjusted_query,
+                    query_selection_score, selection_bucket, evidence_tier,
+                    selector_version, model_version, content_pillar, presentation_format,
+                    selection_reasons_json, outcome_status, published_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(video_id or ""),
+                    str(source_video_id or ""),
+                    str(clip_key or ""),
+                    orig_q,
+                    adj_q,
+                    float(meta["selection_score"]) if meta.get("selection_score") is not None else None,
+                    str(meta.get("bucket") or "unknown"),
+                    str(meta.get("evidence_tier") or "unknown"),
+                    str(meta.get("selector_version") or SELECTOR_VERSION),
+                    str(meta.get("model_version") or "baseline_heuristic"),
+                    str(content_pillar or ""),
+                    str(presentation_format or "short_commentary"),
+                    json.dumps(reasons),
+                    str(outcome_status or "selected"),
+                    str(published_at or ""),
+                    now_iso,
+                ),
+            )
+            conn.commit()
+            return int(cur.lastrowid)
+        except Exception as e:
+            logger.debug(f"[QuerySelector] Attribution insert skipped: {e}")
+            return None
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def generate_attribution_report(self, *, format_filter: Optional[str] = None) -> Dict[str, Any]:
+        """Builds an honest, window-safe outcome report comparing buckets with exact completeness."""
+        conn = None
+        try:
+            conn = self.growth_db._connect()
+            # Total published videos in uploaded_clips
+            total_uploads = int(conn.execute("SELECT COUNT(DISTINCT youtube_video_id) FROM uploaded_clips WHERE youtube_video_id != ''").fetchone()[0])
+
+            sql = "SELECT * FROM query_attribution ORDER BY id DESC"
+            attr_rows = [dict(r) for r in conn.execute(sql).fetchall()]
+            if format_filter == "long_form":
+                attr_rows = [r for r in attr_rows if "long" in str(r.get("presentation_format") or "").lower()]
+            elif format_filter == "shorts":
+                attr_rows = [r for r in attr_rows if "long" not in str(r.get("presentation_format") or "").lower()]
+
+            attributed_vids = {str(r["video_id"]) for r in attr_rows if r.get("video_id")}
+
+            # Pull analytics snapshots grouped by video_id
+            snap_by_vid: Dict[str, List[Dict[str, Any]]] = {}
+            for s in conn.execute(
+                "SELECT video_id, snapshot_ts, views, engaged_views, avg_pct_viewed, likes, comments, shares, subscribers_gained, returning_viewers FROM analytics_snapshots ORDER BY snapshot_ts ASC"
+            ).fetchall():
+                d = dict(s)
+                snap_by_vid.setdefault(str(d["video_id"]), []).append(d)
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+        finally:
+            if conn is not None:
+                conn.close()
+
+        missing_attr = max(0, total_uploads - len(attributed_vids))
+        completeness_pct = round((len(attributed_vids) / total_uploads) * 100.0, 2) if total_uploads > 0 else 0.0
+
+        buckets: Dict[str, Dict[str, Any]] = {}
+        windows: Dict[str, int] = {"24h": 0, "7d": 0, "28d": 0, "incomplete": 0}
+
+        for r in attr_rows:
+            b = str(r.get("selection_bucket") or "unknown")
+            bkt = buckets.setdefault(
+                b,
+                {
+                    "records": 0,
+                    "published_with_video_id": 0,
+                    "with_analytics": 0,
+                    "views": 0,
+                    "likes": 0,
+                    "comments": 0,
+                    "shares": 0,
+                    "subscribers_gained": 0,
+                    "avg_pct_viewed_sum": 0.0,
+                    "avg_pct_viewed_n": 0,
+                    "pillars": set(),
+                },
+            )
+            bkt["records"] += 1
+            if r.get("content_pillar"):
+                bkt["pillars"].add(str(r["content_pillar"]))
+            vid = str(r.get("video_id") or "")
+            if not vid:
+                windows["incomplete"] += 1
+                continue
+            bkt["published_with_video_id"] += 1
+            snaps = snap_by_vid.get(vid) or []
+            if not snaps:
+                windows["incomplete"] += 1
+                continue
+            bkt["with_analytics"] += 1
+            latest = snaps[-1]
+            bkt["views"] += int(latest.get("views") or 0)
+            bkt["likes"] += int(latest.get("likes") or 0)
+            bkt["comments"] += int(latest.get("comments") or 0)
+            bkt["shares"] += int(latest.get("shares") or 0)
+            bkt["subscribers_gained"] += int(latest.get("subscribers_gained") or 0)
+            if latest.get("avg_pct_viewed") is not None:
+                bkt["avg_pct_viewed_sum"] += float(latest["avg_pct_viewed"])
+                bkt["avg_pct_viewed_n"] += 1
+
+            # Classify completed observation window safely (never compare 24h to 28d!)
+            pub_ts = str(r.get("published_at") or r.get("created_at") or "")
+            try:
+                pub_dt = datetime.fromisoformat(pub_ts.replace("Z", "+00:00"))
+                snap_dt = datetime.fromisoformat(str(latest["snapshot_ts"]).replace("Z", "+00:00"))
+                if pub_dt.tzinfo is None:
+                    pub_dt = pub_dt.replace(tzinfo=timezone.utc)
+                if snap_dt.tzinfo is None:
+                    snap_dt = snap_dt.replace(tzinfo=timezone.utc)
+                age_h = (snap_dt - pub_dt).total_seconds() / 3600.0
+                if age_h >= 672:
+                    windows["28d"] += 1
+                elif age_h >= 168:
+                    windows["7d"] += 1
+                elif age_h >= 24:
+                    windows["24h"] += 1
+                else:
+                    windows["incomplete"] += 1
+            except Exception:
+                windows["incomplete"] += 1
+
+        bucket_summary: Dict[str, Any] = {}
+        for b, d in buckets.items():
+            views = d["views"]
+            pub_n = d["published_with_video_id"]
+            bucket_summary[b] = {
+                "records": d["records"],
+                "published_with_video_id": pub_n,
+                "with_analytics": d["with_analytics"],
+                "views": views,
+                "likes_per_view": round(d["likes"] / views, 4) if views > 0 else None,
+                "comments_per_view": round(d["comments"] / views, 4) if views > 0 else None,
+                "shares": d["shares"],
+                "subscribers_gained": d["subscribers_gained"],
+                "subs_per_upload": round(d["subscribers_gained"] / pub_n, 4) if pub_n > 0 else None,
+                "subs_per_1k_views": round((d["subscribers_gained"] / views) * 1000.0, 2) if views > 0 else None,
+                "avg_pct_viewed": round(d["avg_pct_viewed_sum"] / d["avg_pct_viewed_n"], 2) if d["avg_pct_viewed_n"] > 0 else None,
+                "pillar_diversity": len(d["pillars"]),
+                "sample_status": "validated" if d["with_analytics"] >= self.min_samples else "insufficient_data",
+            }
+
+        return {
+            "status": "ok",
+            "selector_version": SELECTOR_VERSION,
+            "enabled": self.enabled,
+            "format_filter": format_filter or "all",
+            "attribution": {
+                "total_uploads": total_uploads,
+                "attributed_uploads": len(attributed_vids),
+                "missing_attribution": missing_attr,
+                "completeness_pct": completeness_pct,
+                "total_attribution_records": len(attr_rows),
+            },
+            "observation_windows": windows,
+            "buckets": bucket_summary,
+            "recommendation": (
+                "keep_shadow_collecting"
+                if sum(v["with_analytics"] for v in bucket_summary.values()) < self.min_samples
+                else "ready_for_bucket_comparison"
+            ),
+            "note": "Metrics are strictly measured; null indicates missing/zero-denominator data, never invented percentages.",
+        }
 
     def refresh_cache(self, force: bool = False) -> Dict[str, Any]:
         """Loads compact summaries of learned weights, lessons, history, and verified news."""

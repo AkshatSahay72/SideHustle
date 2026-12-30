@@ -985,6 +985,31 @@ def get_pipeline_decisions(limit: int = 25):
     lim = max(1, min(100, int(limit)))
     return {"decisions": list(reversed(items[-lim:])), "total": len(items)}
 
+
+@app.get("/api/intelligence/query-selector")
+def get_query_selector_validation(format_filter: Optional[str] = None):
+    """Returns live query-to-upload attribution, bucket performance, window counts, and rollback status."""
+    from src.intelligence.query_selector import AdaptiveQuerySelector, QUERY_SELECTION_HISTORY_FILE, SHADOW_TEST_RESULTS_FILE
+    qs = AdaptiveQuerySelector()
+    report = qs.generate_attribution_report(format_filter=format_filter)
+    recent_sel: List[Dict[str, Any]] = []
+    if QUERY_SELECTION_HISTORY_FILE.exists():
+        try:
+            loaded = json.loads(QUERY_SELECTION_HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                recent_sel = list(reversed(loaded[-15:]))
+        except Exception:
+            pass
+    shadow: Optional[Dict[str, Any]] = None
+    if SHADOW_TEST_RESULTS_FILE.exists():
+        try:
+            shadow = json.loads(SHADOW_TEST_RESULTS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    report["recent_selections"] = recent_sel
+    report["last_shadow_test"] = shadow
+    return report
+
 class CalibrateRequest(BaseModel):
     query: str = "viral podcast debate and reaction shorts"
     viral_count: int = 3

@@ -956,8 +956,24 @@ class AutoClipperAgent:
                                 "query_selection_score": self._last_query_selection.get("selection_score"),
                                 "query_bucket": self._last_query_selection.get("bucket"),
                                 "query_model_version": self._last_query_selection.get("model_version"),
+                                "youtube_video_id": str(yt_info.get("video_id") or ""),
                             },
                         )
+                        try:
+                            from src.intelligence.query_selector import AdaptiveQuerySelector
+                            _sel_meta = self._last_query_selection or {"original_query": active_query, "adjusted_query": active_query, "bucket": "baseline_direct"}
+                            AdaptiveQuerySelector(enabled=self.use_learning_selector).record_attribution(
+                                selection_meta=_sel_meta,
+                                video_id=str(yt_info.get("video_id") or ""),
+                                source_video_id=str(cid or ""),
+                                clip_key=str(highlight.get("clip_key") or ""),
+                                content_pillar=str(highlight.get("content_pillar") or ""),
+                                presentation_format=str(highlight.get("presentation_format") or "short_commentary"),
+                                outcome_status=dec_status,
+                                published_at=datetime.now().isoformat() if dec_status == "published" else "",
+                            )
+                        except Exception as attr_err:
+                            logger.debug(f"[QuerySelector] Attribution log skipped: {attr_err}")
 
                         done_count = self._get_progress_count(created_clips)
                         update_progress(
