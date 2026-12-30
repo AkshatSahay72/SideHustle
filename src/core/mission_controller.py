@@ -45,7 +45,9 @@ class DailyMissionController:
         now_local = datetime.now().astimezone()
         q_sum = self.queue.get_queue_summary()
         verified_today = int(q_sum.get("verified_today", 0))
-        remaining = max(0, int(daily_target) - verified_today)
+        processing_today = int(q_sum.get("processing_today", 0))
+        effective_today = int(q_sum.get("today_uploaded_total", verified_today + processing_today))
+        remaining = max(0, int(daily_target) - effective_today)
         last_pub = q_sum.get("last_published")
         recent_hist = self.repo.get_recent_publishing_history(limit=10)
         recent_genres = [h.get("content_category") for h in recent_hist if h.get("content_category")]
@@ -167,6 +169,9 @@ class DailyMissionController:
         recovered = self.queue.recover_interrupted_jobs()
         if recovered:
             logger.info(f"[MissionController] Recovered {recovered} interrupted UPLOADING job(s).")
+        reconciled = self.queue.reconcile_processing_jobs(uploader=uploader)
+        if reconciled:
+            logger.info(f"[MissionController] Reconciled {reconciled} YOUTUBE_PROCESSING job(s) to PUBLISHED.")
 
         report = self.generate_operational_insight_report(daily_target=daily_target, snapshot=snapshot)
         action = report["recommended_action"]

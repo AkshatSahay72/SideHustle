@@ -281,6 +281,55 @@ class PublishingQueue:
             ).fetchone()
             return dict(row) if row else None
 
+    def get_processing_today(self, local_date_str: Optional[str] = None) -> int:
+        """Counts jobs currently in UPLOADED/YOUTUBE_PROCESSING created today (local date)."""
+        target_day = local_date_str or datetime.now().strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT created_at, updated_at FROM publishing_jobs WHERE state IN ('UPLOADED', 'YOUTUBE_PROCESSING')"
+            ).fetchall()
+        count = 0
+        for r in rows:
+            ts = str(r["created_at"] or r["updated_at"] or "")
+            if ts[:10] == target_day:
+                count += 1
+            else:
+                try:
+                    dt = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
+                    if dt.strftime("%Y-%m-%d") == target_day:
+                        count += 1
+                except Exception:
+                    pass
+        return count
+
+    def reconcile_processing_jobs(self, uploader: Any = None) -> int:
+        """Re-verifies jobs stuck in YOUTUBE_PROCESSING/UPLOADED so counts stay accurate."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT job_id, youtube_video_id, video_path, content_origin, created_at FROM publishing_jobs WHERE state IN ('YOUTUBE_PROCESSING', 'UPLOADED') AND youtube_video_id != ''"
+            ).fetchall()
+        if not rows:
+            return 0
+        if uploader is None:
+            from src.upload.youtube_api import YouTubeAPIScheduler
+            uploader = YouTubeAPIScheduler()
+        resolved = 0
+        for r in rows:
+            try:
+                ver = uploader.verify_video_status(r["youtube_video_id"])
+                if ver.get("verified_published"):
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    created_ts = str(r["created_at"] or "")
+                    # Preserve original upload day when reconciling older stuck jobs
+                    verified_ts = created_ts if created_ts and created_ts[:10] != now_iso[:10] else now_iso
+                    self.transition(r["job_id"], "PUBLISHED", verified_at=verified_ts, last_error="")
+                    if r["content_origin"] != "VYRO_CAMPAIGN":
+                        self._safe_delete_local_file(r["video_path"])
+                    resolved += 1
+            except Exception as err:
+                logger.debug(f"[PublishingQueue] Reconcile skipped for {r['job_id']}: {err}")
+        return resolved
+
     def get_queue_summary(self) -> Dict[str, Any]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM publishing_jobs ORDER BY updated_at DESC LIMIT 50").fetchall()
@@ -289,12 +338,16 @@ class PublishingQueue:
         for j in jobs:
             st = j["state"]
             counts[st] = counts.get(st, 0) + 1
+        verified_today = self.get_verified_published_today()
+        processing_today = self.get_processing_today()
         return {
             "counts": counts,
             "pending_jobs": [j for j in jobs if j["state"] in ACTIVE_UPLOAD_STATES],
             "failed_jobs": [j for j in jobs if j["state"] == "FAILED"],
             "needs_approval_jobs": [j for j in jobs if j["state"] == "NEEDS_APPROVAL"],
-            "verified_today": self.get_verified_published_today(),
+            "verified_today": verified_today,
+            "processing_today": processing_today,
+            "today_uploaded_total": verified_today + processing_today,
             "last_published": self.get_last_successful_upload(),
         }
 
