@@ -359,7 +359,7 @@ class AutoClipperAgent:
                 qs_b = self._last_query_selection.get("bucket", "")
                 qs_s = self._last_query_selection.get("selection_score", "")
                 logger.info(f"[QuerySelector] Selected '{active_query[:55]}' (bucket={qs_b}, score={qs_s})")
-            loop_desc = f"[Goal Loop #{loop_iteration}] Hunting to {target_mode_label} clip {curr_count+1}/{self.target_clips} (Min Score: {self.min_virality_score}+): '{active_query[:35]}'"
+            loop_desc = f"[Goal Loop #{loop_iteration}] Hunting to upload clip {curr_count+1}/{self.target_clips} (Min Score: {self.min_virality_score}+): '{active_query[:35]}'"
             update_progress(1, "Ingest", "in_progress", loop_desc)
 
             try:
@@ -803,6 +803,9 @@ class AutoClipperAgent:
                         )
 
                         editorial_gate_blocked = False
+                        yt_video_id = ""
+                        yt_status_label = ""
+                        yt_error_detail = ""
                         try:
                             from src.evaluation.emotional_growth import EmotionalGrowthEngine
                             rights_gate = EmotionalGrowthEngine.evaluate_movie_and_rights_gate(
@@ -814,7 +817,9 @@ class AutoClipperAgent:
                             )
                             if not rights_gate.get("auto_publish_allowed", True):
                                 editorial_gate_blocked = True
+                                yt_status_label = "paused_approval"
                                 reason_txt = "; ".join(rights_gate.get("reasons") or ["Human approval required"])
+                                yt_error_detail = reason_txt
                                 pub_queue.transition(pub_job["job_id"], "NEEDS_APPROVAL", last_error=reason_txt)
                                 logger.warning(f"[EmotionalGrowthGate] Auto-publish held for human approval: {reason_txt}")
                                 update_progress(6, "Multi-Platform Upload", "paused_approval", f"Held for human review: {reason_txt}")
@@ -833,28 +838,32 @@ class AutoClipperAgent:
                                     api_scheduler = YouTubeAPIScheduler()
                                     pq_res = pub_queue.process_job(pub_job["job_id"], uploader=api_scheduler, delete_after_verify=True)
                                     pq_status = pq_res.get("status")
+                                    pq_job = pq_res.get("job") or {}
                                     api_handled_or_queued = True
                                     yt_success = (pq_status in ("published", "already_published"))
+                                    yt_video_id = str(pq_job.get("youtube_video_id") or "")
+                                    yt_status_label = str(pq_status or "")
+                                    yt_error_detail = str(pq_job.get("last_error") or "")
                                     if pq_status == "duplicate_blocked":
-                                        logger.warning(f"Skipping duplicate clip without fallback: {pq_res.get('job', {}).get('last_error')}")
+                                        logger.warning(f"Skipping duplicate clip without fallback: {yt_error_detail}")
                                         continue
                                     elif pq_status == "rate_limited":
-                                        stop_pipeline_reason = pq_res.get("job", {}).get("last_error", "Daily YouTube upload limit reached.")
+                                        stop_pipeline_reason = yt_error_detail or "Daily YouTube upload limit reached."
                                         logger.warning(f"Stopping pipeline: {stop_pipeline_reason}")
                                     elif pq_status == "youtube_processing":
-                                        logger.info(f"YouTube accepted upload {pq_res['job'].get('youtube_video_id')} (processing). Kept in queue for verification.")
+                                        logger.info(f"YouTube accepted upload {yt_video_id} (processing). Kept in queue for verification.")
                                     elif pq_status == "retry_scheduled":
-                                        logger.warning(f"Upload queued for backoff retry ({pq_res['job'].get('job_id')}); skipping Playwright duplicate.")
+                                        logger.warning(f"Upload queued for backoff retry ({pq_job.get('job_id')}); skipping Playwright duplicate.")
                                     elif yt_success:
-                                        vid_id = pq_res["job"].get("youtube_video_id")
-                                        logger.info(f"YouTube API verified PUBLISHED: {pq_res['job'].get('youtube_url')}")
+                                        logger.info(f"YouTube API verified PUBLISHED: {pq_job.get('youtube_url')}")
                                         try:
-                                            if highlight.get("clip_key") and vid_id:
+                                            if highlight.get("clip_key") and yt_video_id:
                                                 from src.analytics.growth_db import GrowthDatabase
-                                                GrowthDatabase().link_uploaded_video(highlight["clip_key"], vid_id)
+                                                GrowthDatabase().link_uploaded_video(highlight["clip_key"], yt_video_id)
                                         except Exception:
                                             pass
                                 except Exception as api_err:
+                                    yt_error_detail = str(api_err)
                                     logger.warning(f"YouTube Data API upload failed ({api_err}).")
 
                             # Only use Playwright if official API was NOT configured/handled AND clip is not a duplicate
@@ -923,22 +932,35 @@ class AutoClipperAgent:
                             "has_burned_captions": has_burned_captions,
                             "upload_results": upload_results
                         })
-                        yt_info = (upload_results or {}).get("youtube", {}) if isinstance(upload_results, dict) else {}
-                        yt_st = str(yt_info.get("status", "")).lower()
+                        yt_raw = (upload_results or {}).get("youtube") if isinstance(upload_results, dict) else None
+                        yt_st = yt_status_label.lower()
+                        if not yt_st:
+                            if isinstance(yt_raw, dict):
+                                yt_st = str(yt_raw.get("status") or "").lower()
+                                yt_error_detail = yt_error_detail or str(yt_raw.get("error") or "")
+                                yt_video_id = yt_video_id or str(yt_raw.get("video_id") or "")
+                            elif yt_raw is True:
+                                yt_st = "published"
                         cap_note = " • Captions: skipped (burned-in detected)" if has_burned_captions else ""
                         vis_note = f" • Visual ({visual_model}): {visual_summary}" if visual_summary else (f" • Visual: {visual_scene_count} cuts ({visual_model})" if visual_model else "")
-                        if yt_st in ("published", "scheduled", "uploaded", "processing", "queued"):
+                        if yt_st in ("published", "already_published", "scheduled", "uploaded"):
                             dec_status = "published"
                             dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}{cap_note}{vis_note}"
-                        elif yt_st == "paused_approval":
+                        elif yt_st in ("youtube_processing", "processing", "queued"):
+                            dec_status = "processing"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube processing ({yt_video_id}){cap_note}{vis_note}"
+                        elif yt_st in ("paused_approval", "needs_approval") or editorial_gate_blocked:
                             dec_status = "needs_approval"
-                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}{cap_note}{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100) • Held for review: {yt_error_detail or 'Human approval required'}{cap_note}{vis_note}"
+                        elif yt_st in ("retry_scheduled", "rate_limited"):
+                            dec_status = yt_st
+                            dec_reason = f"Selected ({virality_score}/100) • {yt_st}: {yt_error_detail}{cap_note}{vis_note}"
                         elif not self.upload_after_render:
                             dec_status = "saved_local"
                             dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally{cap_note}{vis_note}"
                         else:
                             dec_status = "upload_failed"
-                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}{cap_note}{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_error_detail or 'Check publishing_jobs log'}{cap_note}{vis_note}"
                         self._record_decision(
                             status=dec_status,
                             title=title,
@@ -956,7 +978,7 @@ class AutoClipperAgent:
                                 "query_selection_score": self._last_query_selection.get("selection_score"),
                                 "query_bucket": self._last_query_selection.get("bucket"),
                                 "query_model_version": self._last_query_selection.get("model_version"),
-                                "youtube_video_id": str(yt_info.get("video_id") or ""),
+                                "youtube_video_id": yt_video_id,
                             },
                         )
                         try:
@@ -964,7 +986,7 @@ class AutoClipperAgent:
                             _sel_meta = self._last_query_selection or {"original_query": active_query, "adjusted_query": active_query, "bucket": "baseline_direct"}
                             AdaptiveQuerySelector(enabled=self.use_learning_selector).record_attribution(
                                 selection_meta=_sel_meta,
-                                video_id=str(yt_info.get("video_id") or ""),
+                                video_id=yt_video_id,
                                 source_video_id=str(cid or ""),
                                 clip_key=str(highlight.get("clip_key") or ""),
                                 content_pillar=str(highlight.get("content_pillar") or ""),
