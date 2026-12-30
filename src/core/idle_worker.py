@@ -66,12 +66,48 @@ class CoreIdleWorker:
                 resource_tier="light",
             )
             self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="youtube_insights_snapshot",
+                payload={},
+                priority=5,
+                dedup_key=f"yt_insights_{trend_slot}",
+                task_type="analytics_sync",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="reconcile_publishing_queue",
+                payload={},
+                priority=5,
+                dedup_key=f"pub_reconcile_{trend_slot}",
+                task_type="self_healing",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
                 workspace_id="learning_datascience",
                 skill_name="sync_intelligence",
                 payload={},
                 priority=5,
                 dedup_key=f"intel_sync_{today}",
                 task_type="continuous_learning",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="learning_datascience",
+                skill_name="run_learning_experiment",
+                payload={},
+                priority=4,
+                dedup_key=f"learn_exp_{today}",
+                task_type="model_calibration",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="core_development",
+                skill_name="backup_databases",
+                payload={},
+                priority=3,
+                dedup_key=f"db_backup_{today}",
+                task_type="safety_backup",
                 resource_tier="light",
             )
             self.ts.enqueue(

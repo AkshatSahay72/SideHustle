@@ -117,21 +117,42 @@ class LearningBrain:
         ], dtype=np.float64)
         baseline_preds = np.array([float(r.get("composite_score") or 0) for r in dataset], dtype=np.float64)
 
-        # Deterministic 80/20 train/val split
+        # Deterministic 80/20 train/val split with unpenalized intercept (bias) term
+        feature_names = [
+            "viral", "retention", "audience_identity", "subscriber",
+            "originality", "engagement", "series",
+        ]
         split = max(1, int(n * 0.8))
         X_tr, X_val = X[:split], X[split:]
         y_tr, y_val = y[:split], y[split:]
         base_val = baseline_preds[split:]
 
-        # Lightweight L2-regularized linear regression (zero heavy ML framework needed)
-        lam = 1.0
-        xtx = X_tr.T @ X_tr + lam * np.eye(X_tr.shape[1])
-        coef = np.linalg.solve(xtx, X_tr.T @ y_tr)
-        cand_val = np.clip(X_val @ coef, 0.0, 100.0)
+        # Augment with bias column (intercept is unpenalized so predictions aren't shrunk to 0)
+        X_tr_b = np.hstack([np.ones((X_tr.shape[0], 1), dtype=np.float64), X_tr])
+        X_val_b = np.hstack([np.ones((X_val.shape[0], 1), dtype=np.float64), X_val])
+        reg = np.eye(X_tr_b.shape[1], dtype=np.float64) * 1.0
+        reg[0, 0] = 0.0
+        theta = np.linalg.solve(X_tr_b.T @ X_tr_b + reg, X_tr_b.T @ y_tr)
+        intercept = float(theta[0])
+        coef = theta[1:]
+        cand_val = np.clip(X_val_b @ theta, 0.0, 100.0)
 
         baseline_mae = round(float(np.mean(np.abs(y_val - base_val))), 3)
         candidate_mae = round(float(np.mean(np.abs(y_val - cand_val))), 3)
         promoted = bool(candidate_mae < baseline_mae)
+
+        abs_sum = float(np.sum(np.abs(coef))) or 1.0
+        feature_importance = {
+            name: round(float(abs(c)) / abs_sum, 4)
+            for name, c in zip(feature_names, coef)
+        }
+        top_dim = max(feature_importance.items(), key=lambda kv: kv[1])[0]
+
+        notes = (
+            f"Promoted: beat baseline MAE (top driver: {top_dim})"
+            if promoted
+            else f"Kept baseline: no measurable improvement (top driver: {top_dim})"
+        )
 
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
@@ -148,7 +169,7 @@ class LearningBrain:
                     candidate_mae,
                     1 if promoted else 0,
                     json.dumps([round(float(c), 4) for c in coef]),
-                    "Promoted: beat baseline MAE" if promoted else "Kept baseline: no measurable improvement",
+                    notes,
                     now,
                 ),
             )
@@ -160,6 +181,9 @@ class LearningBrain:
             "baseline_mae": baseline_mae,
             "candidate_mae": candidate_mae,
             "promoted": promoted,
+            "intercept": round(intercept, 4),
+            "feature_importance": feature_importance,
+            "top_driver": top_dim,
         }
 
     def get_active_model(self) -> Dict[str, Any]:

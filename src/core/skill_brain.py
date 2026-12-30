@@ -328,6 +328,23 @@ class SkillBrain:
                 timeout_sec=30.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="reconcile_publishing_queue",
+                description="Re-verify stuck YOUTUBE_PROCESSING uploads and clean up confirmed local video files.",
+                input_schema={},
+                output_schema={"resolved_count": "int"},
+                handler=lambda _: self._handle_reconcile_publishing(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=45.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_reconcile_publishing() -> Dict[str, Any]:
+        from src.upload.publishing_queue import PublishingQueue
+        resolved = PublishingQueue().reconcile_processing_jobs()
+        return {"resolved_count": int(resolved)}
 
     @staticmethod
     def _handle_refresh_trends() -> Dict[str, Any]:
