@@ -24,8 +24,12 @@ from googleapiclient.http import MediaFileUpload
 from src.utils.config import ROOT_DIR, OUTPUT_DIR
 from src.utils.logger import logger
 
-# OAuth 2.0 Scopes for YouTube Upload & Management
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"]
+# OAuth 2.0 Scopes for YouTube Upload, Management & Analytics (read-only)
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+]
 
 CLIENT_SECRETS_FILE = ROOT_DIR / "client_secrets.json"
 TOKEN_FILE = ROOT_DIR / "token.json"

@@ -49,8 +49,23 @@ QUERY_SELECTION_HISTORY_FILE = LOGS_DIR / "query_selection_history.json"
 SHADOW_TEST_RESULTS_FILE = LOGS_DIR / "query_selector_shadow_test.json"
 
 
+GENERIC_QUERY_STOPWORDS = {
+    "podcast", "podcasts", "stream", "streams", "moment", "moments", "funny", "funniest",
+    "clip", "clips", "highlight", "highlights", "best", "viral", "live", "reaction",
+    "reactions", "shorts", "short", "video", "videos", "full", "show", "debate",
+    "discussion", "explained", "opinion", "story", "stories", "truth", "most",
+    "shocking", "insane", "top", "new", "episode", "interview", "gaming", "tech",
+    "comedy", "emotional", "controversial", "advice", "clutch", "with", "and",
+    "the", "for", "from", "into", "about", "that", "this", "what", "why", "how",
+}
+
+
 def _tokenize(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]{3,}", (text or "").lower())}
+
+
+def _specific_tokens(text: str) -> set[str]:
+    return {t for t in _tokenize(text) if t not in GENERIC_QUERY_STOPWORDS}
 
 
 def _evidence_tier(sample_count: int, min_samples: int = 15) -> str:
@@ -551,12 +566,16 @@ class AdaptiveQuerySelector:
         trend_ids: List[str] = [trend_id] if trend_id else []
         score = float(base_score)
 
-        # 1. Historical performance signal (sample-size gated)
+        # 1. Historical performance signal (sample-size gated, generic-stopword safe)
         hist = st.get("historical_outcomes") or []
+        q_specific = _specific_tokens(query)
         matched = []
         for row in hist:
-            r_tokens = _tokenize(f"{row.get('title') or ''} {row.get('pillar') or ''}")
-            if q_tokens and r_tokens and len(q_tokens & r_tokens) >= 1:
+            r_specific = _specific_tokens(f"{row.get('title') or ''} {row.get('pillar') or ''}")
+            if not q_specific or not r_specific:
+                continue
+            need = 2 if len(q_specific) >= 2 else 1
+            if len(q_specific & r_specific) >= need:
                 matched.append(row)
 
         n_match = len(matched)

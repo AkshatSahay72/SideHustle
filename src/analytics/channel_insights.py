@@ -151,6 +151,13 @@ class ChannelStrategist:
                 return {}
             scopes = set(creds.scopes or [])
             if "https://www.googleapis.com/auth/yt-analytics.readonly" not in scopes:
+                if not getattr(self, "_warned_missing_analytics_scope", False):
+                    self._warned_missing_analytics_scope = True
+                    logger.warning(
+                        "[ChannelInsights] token.json is missing 'yt-analytics.readonly' scope; "
+                        "retention, shares, and subscribers_gained will remain null until you re-run: "
+                        "python -m src.upload.auth_youtube_api"
+                    )
                 return {}
             yt_analytics = build("youtubeAnalytics", "v2", credentials=creds)
             end_date = datetime.now().strftime("%Y-%m-%d")

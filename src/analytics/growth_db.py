@@ -463,12 +463,50 @@ class GrowthDatabase:
         return False
 
     def record_analytics_snapshot(self, snap: Dict[str, Any]):
-        """Appends a new historical analytics snapshot (never overwrites prior rows)."""
+        """Appends a new historical analytics snapshot, skipping identical duplicates within 6 hours."""
         video_id = snap.get("video_id")
         if not video_id:
             return
         ts = snap.get("snapshot_ts") or datetime.now(timezone.utc).isoformat()
+        views = int(snap.get("views", 0) or 0)
+        likes = int(snap.get("likes", 0) or 0)
+        comments = int(snap.get("comments", 0) or 0)
+        shares = snap.get("shares")
+        subs_gained = snap.get("subscribers_gained")
+        avg_pct = snap.get("avg_pct_viewed")
+
         with self._connect() as conn:
+            prev = conn.execute(
+                """
+                SELECT snapshot_ts, views, likes, comments, shares, subscribers_gained, avg_pct_viewed
+                FROM analytics_snapshots
+                WHERE video_id = ?
+                ORDER BY id DESC LIMIT 1
+                """,
+                (video_id,),
+            ).fetchone()
+            if prev:
+                same_metrics = (
+                    int(prev["views"] or 0) == views
+                    and int(prev["likes"] or 0) == likes
+                    and int(prev["comments"] or 0) == comments
+                    and prev["shares"] == shares
+                    and prev["subscribers_gained"] == subs_gained
+                    and prev["avg_pct_viewed"] == avg_pct
+                )
+                if same_metrics:
+                    try:
+                        p_dt = datetime.fromisoformat(str(prev["snapshot_ts"]).replace("Z", "+00:00"))
+                        c_dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                        if p_dt.tzinfo is None:
+                            p_dt = p_dt.replace(tzinfo=timezone.utc)
+                        if c_dt.tzinfo is None:
+                            c_dt = c_dt.replace(tzinfo=timezone.utc)
+                        if abs((c_dt - p_dt).total_seconds()) < 21600:
+                            return
+                    except Exception:
+                        pass
+
             conn.execute(
                 """
                 INSERT INTO analytics_snapshots (
@@ -480,14 +518,14 @@ class GrowthDatabase:
                 (
                     video_id,
                     ts,
-                    int(snap.get("views", 0) or 0),
+                    views,
                     snap.get("engaged_views"),
                     snap.get("stayed_to_watch_pct"),
-                    snap.get("avg_pct_viewed"),
-                    int(snap.get("likes", 0) or 0),
-                    int(snap.get("comments", 0) or 0),
-                    snap.get("shares"),
-                    snap.get("subscribers_gained"),
+                    avg_pct,
+                    likes,
+                    comments,
+                    shares,
+                    subs_gained,
                     snap.get("subscribers_lost"),
                     snap.get("returning_viewers"),
                     snap.get("source", "youtube_data_api"),
