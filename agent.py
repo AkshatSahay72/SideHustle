@@ -572,6 +572,7 @@ class AutoClipperAgent:
                         visual_summary = ""
                         visual_model = ""
                         visual_scene_count = 0
+                        has_burned_captions = False
                         try:
                             from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
                             lva = LocalVisualAnalyzer()
@@ -594,6 +595,17 @@ class AutoClipperAgent:
                                 logger.info(f"[LocalVisual] ({visual_model}, {visual_scene_count} cuts): {visual_summary[:220]}")
                             else:
                                 logger.info(f"[LocalVisual] Scan complete ({visual_model or 'cpu_only'}, {visual_scene_count} scene cuts).")
+
+                            # Detect existing burned-in captions so we never stack duplicate subtitles
+                            if visual_model and "deferred" not in visual_model:
+                                cap_chk = lva.detect_burned_in_captions(
+                                    raw_video_slice_path,
+                                    duration_sec=float(highlight.get("duration", 0.0)),
+                                    model_name=visual_model,
+                                )
+                                has_burned_captions = bool(cap_chk.get("has_burned_captions", False))
+                                if has_burned_captions:
+                                    logger.info(f"[LocalVisual] Burned-in captions detected ({cap_chk.get('votes_yes')}/{cap_chk.get('frames_checked')} frames) — will skip duplicate subtitles.")
                         except Exception as vis_err:
                             logger.warning(f"[LocalVisual] Skipped visual scan for '{title}': {vis_err}")
 
@@ -663,58 +675,63 @@ class AutoClipperAgent:
                                 logger.warning(f"Voiceover hook generation skipped: {v_err}")
 
                         # Step 4 (Post-Audio Sync): Align captions directly to the FINAL voiced/mixed audio
-                        update_progress(4, "Animated Subtitles", "in_progress", "Aligning Hormozi captions to final narration & clip audio...")
+                        # Skip if local VLM detected burned-in captions in the source clip to avoid double subtitles.
                         ass_path = str(TEMP_DIR / f"sub_{run_id}.ass")
                         final_words = []
-                        final_dur = float(highlight.get("duration", 45.0))
-                        try:
-                            import subprocess as _sp
-                            probe_res = _sp.run(
-                                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", rendered_clip_path],
-                                capture_output=True, text=True, timeout=10
-                            )
-                            if probe_res.returncode == 0 and probe_res.stdout.strip():
-                                final_dur = float(probe_res.stdout.strip())
-                        except Exception:
-                            pass
-
-                        try:
-                            final_transcript = self.transcriber.transcribe(rendered_clip_path)
-                            final_words = final_transcript.get("words") or []
-                            logger.info(f"Final-audio caption alignment extracted {len(final_words)} word timestamps (dur={final_dur:.2f}s).")
-                        except Exception as align_err:
-                            logger.warning(f"Final-audio caption alignment failed ({align_err}); falling back to pre-cut timestamps.")
-
-                        if final_words:
-                            self.sub_gen.generate_ass(
-                                words=final_words,
-                                clip_start=0.0,
-                                clip_end=final_dur,
-                                output_ass_path=ass_path,
-                                hook_caption=hook_caption,
-                                closing_prompt=closing_prompt
-                            )
+                        if has_burned_captions:
+                            update_progress(4, "Animated Subtitles", "skipped", "Source already has burned-in captions — skipped duplicate overlay.")
+                            logger.info(f"Skipping .ass caption burn for '{title}' (burned-in captions detected locally).")
                         else:
-                            self.sub_gen.generate_ass(
-                                words=transcript_data["words"],
-                                clip_start=clip_rel_start,
-                                clip_end=clip_rel_end,
-                                output_ass_path=ass_path,
-                                hook_caption=hook_caption,
-                                closing_prompt=closing_prompt
-                            )
+                            update_progress(4, "Animated Subtitles", "in_progress", "Aligning Hormozi captions to final narration & clip audio...")
+                            final_dur = float(highlight.get("duration", 45.0))
+                            try:
+                                import subprocess as _sp
+                                probe_res = _sp.run(
+                                    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", rendered_clip_path],
+                                    capture_output=True, text=True, timeout=10
+                                )
+                                if probe_res.returncode == 0 and probe_res.stdout.strip():
+                                    final_dur = float(probe_res.stdout.strip())
+                            except Exception:
+                                pass
 
-                        subbed_tmp_name = f"subbed_{output_filename}"
-                        subbed_tmp_path = self.renderer.burn_subtitles(
-                            video_path=rendered_clip_path,
-                            ass_subtitle_path=ass_path,
-                            output_filename=subbed_tmp_name,
-                            use_gpu=True,
-                        )
-                        if os.path.exists(subbed_tmp_path) and subbed_tmp_path != rendered_clip_path:
-                            import shutil
-                            shutil.move(subbed_tmp_path, rendered_clip_path)
-                        update_progress(4, "Animated Subtitles", "completed", f"Final-audio synced captions burned ({len(final_words) or len(transcript_data['words'])} words)")
+                            try:
+                                final_transcript = self.transcriber.transcribe(rendered_clip_path)
+                                final_words = final_transcript.get("words") or []
+                                logger.info(f"Final-audio caption alignment extracted {len(final_words)} word timestamps (dur={final_dur:.2f}s).")
+                            except Exception as align_err:
+                                logger.warning(f"Final-audio caption alignment failed ({align_err}); falling back to pre-cut timestamps.")
+
+                            if final_words:
+                                self.sub_gen.generate_ass(
+                                    words=final_words,
+                                    clip_start=0.0,
+                                    clip_end=final_dur,
+                                    output_ass_path=ass_path,
+                                    hook_caption=hook_caption,
+                                    closing_prompt=closing_prompt
+                                )
+                            else:
+                                self.sub_gen.generate_ass(
+                                    words=transcript_data["words"],
+                                    clip_start=clip_rel_start,
+                                    clip_end=clip_rel_end,
+                                    output_ass_path=ass_path,
+                                    hook_caption=hook_caption,
+                                    closing_prompt=closing_prompt
+                                )
+
+                            subbed_tmp_name = f"subbed_{output_filename}"
+                            subbed_tmp_path = self.renderer.burn_subtitles(
+                                video_path=rendered_clip_path,
+                                ass_subtitle_path=ass_path,
+                                output_filename=subbed_tmp_name,
+                                use_gpu=True,
+                            )
+                            if os.path.exists(subbed_tmp_path) and subbed_tmp_path != rendered_clip_path:
+                                import shutil
+                                shutil.move(subbed_tmp_path, rendered_clip_path)
+                            update_progress(4, "Animated Subtitles", "completed", f"Final-audio synced captions burned ({len(final_words) or len(transcript_data['words'])} words)")
 
                         # Organ Integration: Pre-upload MultimodalBrain media integrity check & Emergency Stop guard
                         try:
@@ -863,23 +880,25 @@ class AutoClipperAgent:
                             "visual_summary": visual_summary,
                             "visual_model": visual_model,
                             "visual_scene_count": visual_scene_count,
+                            "has_burned_captions": has_burned_captions,
                             "upload_results": upload_results
                         })
                         yt_info = (upload_results or {}).get("youtube", {}) if isinstance(upload_results, dict) else {}
                         yt_st = str(yt_info.get("status", "")).lower()
+                        cap_note = " • Captions: skipped (burned-in detected)" if has_burned_captions else ""
                         vis_note = f" • Visual ({visual_model}): {visual_summary}" if visual_summary else (f" • Visual: {visual_scene_count} cuts ({visual_model})" if visual_model else "")
                         if yt_st in ("published", "scheduled", "uploaded", "processing", "queued"):
                             dec_status = "published"
-                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}{cap_note}{vis_note}"
                         elif yt_st == "paused_approval":
                             dec_status = "needs_approval"
-                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}{cap_note}{vis_note}"
                         elif not self.upload_after_render:
                             dec_status = "saved_local"
-                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally{cap_note}{vis_note}"
                         else:
                             dec_status = "upload_failed"
-                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}{vis_note}"
+                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}{cap_note}{vis_note}"
                         self._record_decision(
                             status=dec_status,
                             title=title,
@@ -892,6 +911,7 @@ class AutoClipperAgent:
                                 "visual_summary": visual_summary,
                                 "visual_model": visual_model,
                                 "visual_scene_count": visual_scene_count,
+                                "has_burned_captions": has_burned_captions,
                             },
                         )
 

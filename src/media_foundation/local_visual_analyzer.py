@@ -147,6 +147,54 @@ class LocalVisualAnalyzer:
             pass
         return None
 
+    def detect_burned_in_captions(
+        self,
+        media_path: str,
+        duration_sec: float = 0.0,
+        model_name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Detects whether the source clip already has burned-in subtitles using local VLM only."""
+        vlm = model_name or self.detect_local_vlm()
+        if not vlm:
+            return {"has_burned_captions": False, "votes_yes": 0, "frames_checked": 0, "model": "", "status": "deferred_no_local_vlm"}
+
+        dur = float(duration_sec or 0.0)
+        if dur <= 0:
+            sample_times = [2.0, 8.0]
+        else:
+            sample_times = sorted({round(max(0.5, dur * 0.25), 1), round(max(1.0, dur * 0.60), 1)})
+
+        prompt = "Are there large subtitles or captions overlaid on the bottom half of this video frame? Answer only yes or no."
+        votes_yes = 0
+        checked = 0
+        for idx, t_sec in enumerate(sample_times):
+            fp = TEMP_DIR / f"capchk_{int(time.time()*1000)}_{idx}.jpg"
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-ss", str(t_sec), "-i", str(Path(media_path).resolve()), "-vframes", "1", "-q:v", "5", str(fp)],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
+                )
+                if not fp.exists():
+                    continue
+                ans = (self._describe_frame_local(fp, vlm, prompt=prompt) or "").strip().lower()
+                if ans:
+                    checked += 1
+                    if ans.startswith("yes") or ("yes" in ans[:8] and "no" not in ans[:8]):
+                        votes_yes += 1
+            except Exception:
+                pass
+            finally:
+                if fp.exists():
+                    fp.unlink(missing_ok=True)
+
+        return {
+            "has_burned_captions": checked > 0 and votes_yes >= 1,
+            "votes_yes": votes_yes,
+            "frames_checked": checked,
+            "model": vlm,
+            "status": "checked",
+        }
+
     @staticmethod
     def stage1_full_scan(media_path: str, scene_threshold: float = 0.30) -> Dict[str, Any]:
         """CPU-first full-timeline scan via ffprobe + FFmpeg scene/blackdetect."""
