@@ -220,23 +220,6 @@
                 </div>
             </a>
 
-            <nav class="hidden md:flex items-center gap-0.5 text-[11px] font-medium whitespace-nowrap overflow-x-auto max-w-[680px]"
-                aria-label="Primary Navigation">
-                <a href="#sidehustle-core-section" class="sh-nav-link is-active">Core</a>
-                <a href="#insights-section" class="sh-nav-link">Insights</a>
-                <a href="#studio-section" class="sh-nav-link">Studio</a>
-                <a href="#trends-section" class="sh-nav-link">Trends</a>
-                <a href="#experiments-section" class="sh-nav-link">Experiments</a>
-                <a href="#intelligence-section" class="sh-nav-link">Intelligence</a>
-                <a href="#visual-section" class="sh-nav-link">Visual Lab</a>
-                <a href="#longform-section" class="sh-nav-link">Long-form</a>
-                <a href="#benchmark-section" class="sh-nav-link">Benchmarks</a>
-                <a href="#review-section" class="sh-nav-link">Queue</a>
-                <a href="#gallery-section" class="sh-nav-link">Output</a>
-                <a href="#vyro-section" class="sh-nav-link">Vyro</a>
-                <a href="#logs-section" class="sh-nav-link">Logs</a>
-            </nav>
-
             <div class="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
                 <div class="hidden xl:flex items-center gap-2 bg-[#111111] px-2.5 py-1.5 rounded-[6px] border border-[#262626] text-xs font-mono"
                     title="NVIDIA RTX 3050 CUDA Float16">
@@ -268,6 +251,25 @@
                 </button>
             </div>
         </div>
+
+        <!-- Secondary Full-Width Navigation Row (zero clipping, zero scrollbar) -->
+        <nav class="hidden lg:block border-t border-[#1F1F1F] bg-[#0A0A0A]" aria-label="Primary Navigation">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-1 flex-wrap text-xs font-medium whitespace-nowrap">
+                <a href="#sidehustle-core-section" class="sh-nav-link is-active">Core</a>
+                <a href="#insights-section" class="sh-nav-link">Insights</a>
+                <a href="#studio-section" class="sh-nav-link">Studio</a>
+                <a href="#trends-section" class="sh-nav-link">Trends</a>
+                <a href="#experiments-section" class="sh-nav-link">Experiments</a>
+                <a href="#intelligence-section" class="sh-nav-link">Intelligence</a>
+                <a href="#visual-section" class="sh-nav-link">Visual Lab</a>
+                <a href="#longform-section" class="sh-nav-link">Long-form</a>
+                <a href="#benchmark-section" class="sh-nav-link">Benchmarks</a>
+                <a href="#review-section" class="sh-nav-link">Queue</a>
+                <a href="#gallery-section" class="sh-nav-link">Output</a>
+                <a href="#vyro-section" class="sh-nav-link">Vyro</a>
+                <a href="#logs-section" class="sh-nav-link">Logs</a>
+            </div>
+        </nav>
 
         <!-- Mobile Drawer -->
         <div id="mobile-drawer" class="hidden lg:hidden border-t border-[#262626] bg-[#111111] px-4 py-4 space-y-4"
@@ -2088,6 +2090,7 @@
 
             const placeholder = container.querySelector('.col-span-full');
             if (placeholder) placeholder.remove();
+            container.querySelectorAll('.skeleton').forEach(el => el.remove());
 
             const currentFilenames = new Set(videos.map(v => v.filename));
             Array.from(container.children).forEach(child => {
@@ -2478,6 +2481,7 @@
 
             const placeholder = container.querySelector('.col-span-full');
             if (placeholder) placeholder.remove();
+            container.querySelectorAll('.skeleton').forEach(el => el.remove());
 
             const currentFilenames = new Set(clips.map(c => c.filename));
             Array.from(container.children).forEach(child => {
@@ -3254,7 +3258,12 @@
             const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
             try {
                 const res = await fetch('/api/trends/dashboard');
-                if (!res.ok) { setTxt('trends-status-badge', 'ERROR'); return; }
+                if (!res.ok) {
+                    setTxt('trends-status-badge', res.status === 404 ? 'RESTART NEEDED' : 'ERROR');
+                    const list = document.getElementById('trends-list');
+                    if (list) list.innerHTML = `<div class="col-span-full p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#A3A3A3]">Endpoint returned HTTP ${res.status}. Restart the dashboard server to load /api/trends/dashboard.</div>`;
+                    return;
+                }
                 const d = await res.json();
                 const dr = d.daily_report || {};
                 setTxt('trends-status-badge', 'LIVE');
@@ -3301,7 +3310,11 @@
             const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
             try {
                 const res = await fetch('/api/exploration/status');
-                if (!res.ok) return;
+                if (!res.ok) {
+                    const list = document.getElementById('experiments-list');
+                    if (list) list.innerHTML = `<div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-[#A3A3A3]">Endpoint returned HTTP ${res.status}. Restart the dashboard server to load /api/exploration/status.</div>`;
+                    return;
+                }
                 const d = await res.json();
                 const alloc = d.allocation || {proven_pct: 60, experimental_pct: 40};
                 setTxt('exp-alloc-badge', `${alloc.proven_pct}% PROVEN / ${alloc.experimental_pct}% EXP`);
