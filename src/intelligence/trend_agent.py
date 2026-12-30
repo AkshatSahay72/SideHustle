@@ -19,13 +19,30 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.analytics.growth_db import GROWTH_DB_PATH
+from src.utils.config import LOGS_DIR
 
 TREND_MODEL_VERSION = "trend_v1.0"
 VALID_LIFECYCLES = ("emerging", "accelerating", "established", "peaking", "declining", "resurfacing", "evergreen")
 
 DEFAULT_PUBLIC_FEEDS: Dict[str, str] = {
     "google_trends_in": "https://trends.google.com/trending/rss?geo=IN",
+    "google_news_in": "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en",
+    "bbc_world": "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "nyt_world": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
     "hn_tech": "https://hnrss.org/frontpage",
+}
+
+URGENT_NEWS_KEYWORDS = (
+    "breaking", "war", "attack", "earthquake", "tsunami", "crash", "outage",
+    "cyberattack", "election", "ceasefire", "tariff", "sanction", "ban",
+    "emergency", "launch", "explosion", "wildfire", "flood", "crisis",
+    "regulation", "shutdown", "strike", "recession", "summit", "hack",
+)
+
+STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "over", "after",
+    "says", "said", "will", "are", "was", "were", "has", "have", "had", "not",
+    "but", "out", "new", "more", "about", "amid", "says", "amid", "news", "world",
 }
 
 
@@ -339,4 +356,111 @@ class TrendIntelligenceAgent:
             "lifecycle_distribution": by_stage,
             "experimental_opportunities": [t for t in trends if t["is_experimental"]][:8],
             "top_recommended": trends[:8],
+        }
+
+    @staticmethod
+    def _headline_tokens(text: str) -> set[str]:
+        words = re.findall(r"[a-z0-9]{3,}", (text or "").lower())
+        return {w for w in words if w not in STOPWORDS}
+
+    def scan_and_verify_breaking_news(self, max_items_per_feed: int = 12) -> Dict[str, Any]:
+        """Secondary world-news research agent: fetches public RSS feeds, cross-verifies
+        stories across independent sources (>= 2 distinct feeds), and queues verified serious/urgent
+        news into logs/urgent_news_queue.json immediately (zero scraping bypass, zero cloud AI)."""
+        collected: List[Dict[str, Any]] = []
+        errors: List[str] = []
+        for source_name, url in self.feeds.items():
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "SideHustle-ResearchAgent/1.0"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    xml_data = resp.read()
+                root = ET.fromstring(xml_data)
+                items = root.findall(".//item")[:max_items_per_feed]
+                for idx, item in enumerate(items):
+                    title = (item.findtext("title") or "").strip()
+                    link = (item.findtext("link") or "").strip()
+                    desc = re.sub(r"<[^>]+>", "", (item.findtext("description") or "")).strip()[:240]
+                    if not title:
+                        continue
+                    tr = self.ingest_observation(
+                        topic=title,
+                        source_name=source_name,
+                        source_url=link,
+                        summary=desc,
+                        interest_signal=max(1.0, float(max_items_per_feed - idx)),
+                        discussion_count=max(0, max_items_per_feed - idx) * 5,
+                    )
+                    collected.append({
+                        "trend_id": tr.get("trend_id", ""),
+                        "title": title,
+                        "source": source_name,
+                        "url": link,
+                        "summary": desc,
+                        "tokens": self._headline_tokens(title),
+                        "is_serious": any(k in (title + " " + desc).lower() for k in URGENT_NEWS_KEYWORDS),
+                    })
+            except Exception as e:
+                errors.append(f"{source_name}: {e}")
+
+        # Cross-source corroboration across independent feeds
+        verified_urgent: List[Dict[str, Any]] = []
+        unverified_serious = 0
+        seen_ids: set[str] = set()
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        for item in collected:
+            if not item["is_serious"]:
+                continue
+            corroborating_sources = {item["source"]}
+            corroborating_urls = [item["url"]] if item["url"] else []
+            for other in collected:
+                if other["source"] == item["source"]:
+                    continue
+                overlap = item["tokens"] & other["tokens"]
+                if len(overlap) >= 2:
+                    corroborating_sources.add(other["source"])
+                    if other["url"] and other["url"] not in corroborating_urls:
+                        corroborating_urls.append(other["url"])
+            if len(corroborating_sources) >= 2:
+                if item["trend_id"] in seen_ids:
+                    continue
+                seen_ids.add(item["trend_id"])
+                verified_urgent.append({
+                    "trend_id": item["trend_id"],
+                    "title": item["title"],
+                    "summary": item["summary"],
+                    "verified": True,
+                    "verification_status": "corroborated",
+                    "corroborating_sources": sorted(corroborating_sources),
+                    "source_count": len(corroborating_sources),
+                    "urls": corroborating_urls[:5],
+                    "detected_at": now_iso,
+                })
+            else:
+                unverified_serious += 1
+
+        # Persist verified urgent queue (deduplicated by trend_id, capped at 25)
+        queue_file = LOGS_DIR / "urgent_news_queue.json"
+        existing_q: List[Dict[str, Any]] = []
+        if queue_file.exists():
+            try:
+                loaded = json.loads(queue_file.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    existing_q = loaded
+            except Exception:
+                existing_q = []
+        by_id = {str(x.get("trend_id")): x for x in existing_q if x.get("trend_id")}
+        for v in verified_urgent:
+            by_id[v["trend_id"]] = v
+        merged = sorted(by_id.values(), key=lambda x: str(x.get("detected_at") or ""), reverse=True)[:25]
+        queue_file.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        return {
+            "status": "ok" if (collected or not errors) else "error",
+            "feeds_scanned": len(self.feeds) - len(errors),
+            "headlines_ingested": len(collected),
+            "verified_urgent_count": len(verified_urgent),
+            "unverified_serious_held": unverified_serious,
+            "verified_urgent": verified_urgent[:10],
+            "errors": errors,
         }

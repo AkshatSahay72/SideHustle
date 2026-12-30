@@ -53,9 +53,28 @@ class CoreIdleWorker:
             now_utc = datetime.now(timezone.utc)
             today = now_utc.strftime("%Y-%m-%d")
             trend_slot = f"{today}_h{now_utc.hour // 6}"
+            news_slot = f"{today}_h{now_utc.hour // 3}"
             iso = now_utc.isocalendar()
             week_key = f"{iso.year}-W{iso.week:02d}"
 
+            self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="world_news_research",
+                payload={},
+                priority=6,
+                dedup_key=f"world_news_{news_slot}",
+                task_type="news_research",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
+                workspace_id="core_development",
+                skill_name="recursive_self_learn",
+                payload={},
+                priority=5,
+                dedup_key=f"self_learn_{today}",
+                task_type="self_learning",
+                resource_tier="light",
+            )
             self.ts.enqueue(
                 workspace_id="youtube_sidehustle",
                 skill_name="refresh_trends",

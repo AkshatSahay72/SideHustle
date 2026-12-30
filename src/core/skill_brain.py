@@ -339,6 +339,38 @@ class SkillBrain:
                 timeout_sec=45.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="recursive_self_learn",
+                description="Scan task failures and pipeline rejections, note mistakes, and persist improvement lessons.",
+                input_schema={},
+                output_schema={"lessons_saved": "int"},
+                handler=lambda _: self._handle_recursive_self_learn(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+        self.register(
+            SkillDefinition(
+                name="world_news_research",
+                description="Secondary research agent: scan public world news RSS, verify stories across >=2 sources, and queue urgent topics.",
+                input_schema={},
+                output_schema={"verified_urgent_count": "int"},
+                handler=lambda _: self._handle_world_news_research(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=45.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_recursive_self_learn() -> Dict[str, Any]:
+        from src.core.improvement_engine import CoreImprovementEngine
+        return CoreImprovementEngine().run_recursive_self_learn()
+
+    @staticmethod
+    def _handle_world_news_research() -> Dict[str, Any]:
+        from src.intelligence.trend_agent import TrendIntelligenceAgent
+        return TrendIntelligenceAgent().scan_and_verify_breaking_news()
 
     @staticmethod
     def _handle_reconcile_publishing() -> Dict[str, Any]:

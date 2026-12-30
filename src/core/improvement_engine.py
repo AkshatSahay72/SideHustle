@@ -60,6 +60,18 @@ class CoreImprovementEngine:
                     details_json TEXT DEFAULT '{}',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS self_learn_notes (
+                    note_id TEXT PRIMARY KEY,
+                    category TEXT NOT NULL,
+                    mistake_summary TEXT NOT NULL,
+                    improvement_action TEXT NOT NULL,
+                    occurrences INTEGER DEFAULT 1,
+                    source TEXT DEFAULT 'runtime',
+                    status TEXT NOT NULL DEFAULT 'open',
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -135,4 +147,108 @@ class CoreImprovementEngine:
     def list_experiments(self, limit: int = 20) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM core_dev_experiments ORDER BY created_at DESC LIMIT ?", (int(limit),)).fetchall()
+            return [dict(r) for r in rows]
+
+    @staticmethod
+    def _categorize_mistake(text: str) -> tuple[str, str]:
+        low = (text or "").lower()
+        if any(k in low for k in ("429", "rate limit", "confirm you", "bot", "reload")):
+            return "youtube_rate_limit", "Increase backoff cooldown between yt-dlp requests and diversify source queries."
+        if any(k in low for k in ("oauth", "token", "invalid_grant", "unauthorized", "401")):
+            return "oauth_auth", "Refresh YouTube OAuth token and verify credential scopes before scheduling."
+        if any(k in low for k in ("timeout", "timed out")):
+            return "timeout", "Reduce heavy payload size or check resource headroom before retrying."
+        if any(k in low for k in ("below", "threshold", "lacks viral")):
+            return "low_virality_score", "Refine search queries toward higher-retention discussions and stronger opening hooks."
+        if any(k in low for k in ("publishing gate", "blocked", "approval")):
+            return "publishing_gate", "Filter out risky/unoriginal sources earlier during discovery."
+        if any(k in low for k in ("upload failed", "processing")):
+            return "upload_failure", "Run queue reconciliation and verify network stability before new renders."
+        return "general_error", "Inspect recent logs and add targeted guard/retry logic for this failure."
+
+    def run_recursive_self_learn(self) -> Dict[str, Any]:
+        """Reviews recent task failures & pipeline decisions, logs mistakes, and saves actionable improvement lessons."""
+        now = datetime.now(timezone.utc).isoformat()
+        raw_mistakes: List[tuple[str, str]] = []
+
+        # 1. Scheduler failures
+        obs = self.observe_bottlenecks()
+        for err in obs.get("top_errors") or []:
+            if err:
+                raw_mistakes.append(("scheduler", str(err)))
+
+        # 2. Pipeline decision trace mistakes/rejections
+        dec_file = LOGS_DIR / "pipeline_decisions.json"
+        if dec_file.exists():
+            try:
+                decs = json.loads(dec_file.read_text(encoding="utf-8"))
+                if isinstance(decs, list):
+                    for d in decs[-60:]:
+                        st = str(d.get("status") or "").lower()
+                        if st in ("upload_failed", "error", "blocked_gate", "rejected"):
+                            raw_mistakes.append((f"pipeline:{st}", str(d.get("reason") or d.get("title") or st)))
+            except Exception:
+                pass
+
+        grouped: Dict[str, Dict[str, Any]] = {}
+        for src, msg in raw_mistakes:
+            cat, action = self._categorize_mistake(msg)
+            if cat not in grouped:
+                grouped[cat] = {"category": cat, "count": 0, "sample": msg[:260], "action": action, "source": src}
+            grouped[cat]["count"] += 1
+
+        lessons_saved = 0
+        with self._connect() as conn:
+            for cat, info in grouped.items():
+                nid = f"sl_{cat}"
+                existing = conn.execute("SELECT occurrences FROM self_learn_notes WHERE note_id = ?", (nid,)).fetchone()
+                if existing:
+                    conn.execute(
+                        """
+                        UPDATE self_learn_notes
+                        SET mistake_summary = ?, improvement_action = ?, occurrences = ?, last_seen_at = ?
+                        WHERE note_id = ?
+                        """,
+                        (info["sample"], info["action"], int(info["count"]), now, nid),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO self_learn_notes
+                        (note_id, category, mistake_summary, improvement_action, occurrences, source, status, first_seen_at, last_seen_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)
+                        """,
+                        (nid, cat, info["sample"], info["action"], int(info["count"]), info["source"], now, now),
+                    )
+                lessons_saved += 1
+
+        # Also persist concise lessons into MemoryBrain so other agents can retrieve them
+        if grouped:
+            try:
+                from src.core.memory_brain import MemoryBrain
+                mb = MemoryBrain()
+                for cat, info in grouped.items():
+                    mb.save_memory(
+                        workspace_id="core_development",
+                        category="mistake_lesson",
+                        content=f"[{cat} x{info['count']}] Mistake: {info['sample']} | Improve: {info['action']}",
+                        metadata={"category": cat, "occurrences": info["count"]},
+                    )
+            except Exception:
+                pass
+
+        return {
+            "status": "learned",
+            "mistakes_scanned": len(raw_mistakes),
+            "categories_found": len(grouped),
+            "lessons_saved": lessons_saved,
+            "improvements": list(grouped.values()),
+        }
+
+    def list_self_learn_notes(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM self_learn_notes ORDER BY occurrences DESC, last_seen_at DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
             return [dict(r) for r in rows]
