@@ -1021,6 +1021,30 @@ def get_production_qa_status():
         "style_profiles": AdaptiveStyleEngine().list_profiles(),
     }
 
+
+@app.get("/api/longform/dossiers")
+def get_longform_dossiers(limit: int = 10):
+    """Returns persisted long-form research dossiers with traceable sources and claims."""
+    from src.intelligence.longform_research import LongFormResearchAgent
+    return {"dossiers": LongFormResearchAgent().list_dossiers(limit=limit)}
+
+
+@app.post("/api/longform/research")
+def trigger_longform_research(payload: Optional[Dict[str, Any]] = None):
+    """Builds a research dossier for a provided topic or the current weekly long-form topic."""
+    from src.intelligence.longform_research import LongFormResearchAgent
+    from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+    body = payload or {}
+    topic = str(body.get("topic") or "").strip()
+    opp_id = str(body.get("opportunity_id") or "")
+    if not topic:
+        plan = WeeklyLongFormScheduler().get_weekly_status().get("plan") or {}
+        topic = str(plan.get("topic") or "").strip()
+        opp_id = str(plan.get("opportunity_id") or "")
+    if not topic:
+        raise HTTPException(status_code=400, detail="No topic provided and no weekly long-form topic planned.")
+    return LongFormResearchAgent().build_research_dossier(topic=topic, opportunity_id=opp_id, fetch_external=True)
+
 class CalibrateRequest(BaseModel):
     query: str = "viral podcast debate and reaction shorts"
     viral_count: int = 3

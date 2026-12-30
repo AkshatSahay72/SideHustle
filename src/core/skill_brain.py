@@ -361,6 +361,38 @@ class SkillBrain:
                 timeout_sec=45.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="research_longform_topic",
+                description="Build a source-traceable research dossier, narrative angles, adaptive duration, and visual plan for the current weekly long-form topic.",
+                input_schema={},
+                output_schema={"dossier_id": "str", "completion_status": "str"},
+                handler=lambda _: self._handle_research_longform(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=45.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_research_longform() -> Dict[str, Any]:
+        from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+        from src.intelligence.longform_research import LongFormResearchAgent
+        st = WeeklyLongFormScheduler().get_weekly_status()
+        plan = st.get("plan") or {}
+        topic = str(plan.get("topic") or "").strip()
+        if not topic:
+            return {"dossier_id": "", "completion_status": "no_topic_planned"}
+        res = LongFormResearchAgent().build_research_dossier(
+            topic=topic,
+            opportunity_id=str(plan.get("opportunity_id") or ""),
+            fetch_external=True,
+        )
+        return {
+            "dossier_id": res["dossier_id"],
+            "completion_status": res["completion_status"],
+            "research_confidence": res["research_confidence"],
+            "adaptive_duration_min": res["adaptive_duration_min"],
+        }
 
     @staticmethod
     def _handle_recursive_self_learn() -> Dict[str, Any]:

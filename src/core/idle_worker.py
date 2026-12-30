@@ -139,6 +139,15 @@ class CoreIdleWorker:
                 resource_tier="light",
             )
             self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="research_longform_topic",
+                payload={},
+                priority=4,
+                dedup_key=f"longform_research_{week_key}",
+                task_type="longform_research",
+                resource_tier="light",
+            )
+            self.ts.enqueue(
                 workspace_id="core_development",
                 skill_name="run_core_improvement_cycle",
                 payload={"target_component": "core_scheduler"},

@@ -241,3 +241,13 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
   - Automatic face-tracked dynamic reframing (`cv2`/YOLO not installed; uses deterministic `center` / `cinema_blur`).
   - Automated multi-variant A/B creative rendering (intentionally disabled to avoid duplicate-content risk until ≥15 attributed uploads complete 7d windows).
   - Dedicated licensed music/SFX asset library curation & automated segment-level partial re-render repair.
+
+
+## Autonomous Adaptive Long-Form Intelligence Upgrade (2026-12-31)
+- **Completed:**
+  - `src/intelligence/longform_research.py` (`lfr_v1.0`): Multi-source research dossier builder reusing `trends`, `urgent_news_queue.json`, and free public Wikipedia summary API; persists traceable claims, verification status, confidence, contradictory-evidence slots, 3 distinct narrative angles, adaptive duration (`4–16 min`), rights-aware visual plan, and truthful packaging titles in `logs/growth_intelligence.db` (`longform_research_dossiers`).
+  - Registered autonomous `research_longform_topic` skill in `SkillBrain` and scheduled weekly in `CoreIdleWorker` (light tier, `ECO`-safe).
+  - Exposed `GET /api/longform/dossiers` and `POST /api/longform/research`.
+- **Deferred (future milestones):**
+  - Full automated multi-minute long-form video assembly, TTS chunk stitching, and YouTube long-form upload scheduling.
+  - Retention-curve section-level drop-off attribution (requires published long-form videos with real YouTube retention data).
