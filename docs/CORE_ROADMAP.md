@@ -211,3 +211,12 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Autonomous Editing Intelligence (`src/media_foundation/editing_intelligence.py`):** Context-aware EDL builder distinguishing opening dead air from meaningful pauses + 9-point edit quality evaluation with bounded revision passes (source media preserved).
 - [x] **Adaptive Voice Intelligence (`src/media_foundation/voice_intelligence.py`):** Content/language/audience profile selection (`en`/`hi`/`hinglish`) + WAV clipping/silence QA while preserving current production TTS default.
 - [x] **Adaptive Production Planner (`src/media_foundation/production_planner.py`):** Resumable, dependency-ordered sequential execution plans (`/api/foundation/status`, `/api/foundation/plan`), verified by `tests/test_media_foundation.py`.
+
+---
+
+## Local-First Visual Analysis, Audiovisual Fusion & Weekly Long-Form (`Tested`)
+
+- [x] **4-Stage Local Visual Analyzer (`src/media_foundation/local_visual_analyzer.py`):** Strictly zero cloud vision APIs. Stage 1 full-video scan (`ffprobe`/`ffmpeg` scenes & black frames), Stage 2 adaptive keyframes + 64-bit dHash duplicate filtering (`PIL`/`NumPy`), Stage 3 local Ollama VLM detection (cleanly defers if no local VLM installed), Stage 4 `(before/during/after)` sequence inspection, cached in `local_visual_scans` / `visual_keyframes`.
+- [x] **Audiovisual Fusion Engine (`src/media_foundation/audiovisual_fusion.py`):** Synchronizes audio/transcript & visual observations into `audiovisual_boosted`, `audio_only`, `visual_only`, or `weak_payoff_risk` with audio-vs-audiovisual benchmarking.
+- [x] **Weekly Long-Form Scheduler (`src/intelligence/weekly_longform.py`):** 1 long-form video/week experiment tracker (`longform_weekly_plan`) with 13-step progression and clean rescheduling when no qualified topic exists.
+- [x] **APIs & Tests:** Added `/api/visual/status`, `/api/visual/analyze`, `/api/longform/weekly`, `/api/longform/weekly/plan`; verified by FFmpeg benchmark test suite (`tests/test_local_visual_and_weekly.py`).

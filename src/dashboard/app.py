@@ -1685,6 +1685,39 @@ def create_foundation_plan(payload: Dict[str, Any]):
     )
 
 
+@app.get("/api/visual/status")
+def get_local_visual_status():
+    from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
+    return LocalVisualAnalyzer().get_summary()
+
+
+@app.post("/api/visual/analyze")
+def run_local_visual_analysis(payload: Dict[str, Any]):
+    from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
+    media_path = str(payload.get("media_path") or "")
+    source_id = str(payload.get("source_id") or "")
+    if not media_path or not source_id:
+        raise HTTPException(status_code=400, detail="source_id and media_path are required.")
+    return LocalVisualAnalyzer().analyze_video(
+        source_id=source_id,
+        media_path=media_path,
+        audio_event_timestamps=payload.get("audio_event_timestamps"),
+        scan_interval_sec=float(payload.get("scan_interval_sec", 6.0)),
+    )
+
+
+@app.get("/api/longform/weekly")
+def get_weekly_longform_status():
+    from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+    return WeeklyLongFormScheduler().get_weekly_status()
+
+
+@app.post("/api/longform/weekly/plan")
+def plan_weekly_longform():
+    from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+    return WeeklyLongFormScheduler().plan_current_week()
+
+
 @app.get("/api/intelligence/telemetry")
 def get_telemetry_settings():
     from src.intelligence import MultiChannelTelemetryService
