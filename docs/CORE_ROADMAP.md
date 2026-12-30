@@ -220,3 +220,11 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Audiovisual Fusion Engine (`src/media_foundation/audiovisual_fusion.py`):** Synchronizes audio/transcript & visual observations into `audiovisual_boosted`, `audio_only`, `visual_only`, or `weak_payoff_risk` with audio-vs-audiovisual benchmarking.
 - [x] **Weekly Long-Form Scheduler (`src/intelligence/weekly_longform.py`):** 1 long-form video/week experiment tracker (`longform_weekly_plan`) with 13-step progression and clean rescheduling when no qualified topic exists.
 - [x] **APIs & Tests:** Added `/api/visual/status`, `/api/visual/analyze`, `/api/longform/weekly`, `/api/longform/weekly/plan`; verified by FFmpeg benchmark test suite (`tests/test_local_visual_and_weekly.py`).
+
+---
+
+## Trend Intelligence + Experimental Content Engine (`Tested`)
+
+- [x] **Trend Intelligence Agent (`src/intelligence/trend_agent.py`):** Modular public RSS/feed adapters (zero scraping bypass, zero cloud AI), cross-source deduplication, multi-observation lifecycle (`emerging`/`accelerating`/`established`/`peaking`/`declining`/`evergreen`), 13D opportunity scoring separate from raw observations, and daily/weekly reports (`trends`, `trend_observations`).
+- [x] **Content Exploration & Experimentation Engine (`src/intelligence/exploration_engine.py`):** Adaptive `60%` proven / `40%` experimental allocation (bounded `50/50`–`75/25`), structured hypotheses inside `content_experiments`, honest `inconclusive`/`validated`/`unsuccessful` lifecycle (preserving failed experiments), and diversity/anti-repetition check.
+- [x] **APIs & Tests:** Added `/api/trends/dashboard`, `/api/trends/refresh`, `/api/exploration/status`, `/api/exploration/propose`; verified by `tests/test_trend_and_exploration.py`.

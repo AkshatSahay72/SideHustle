@@ -1718,6 +1718,46 @@ def plan_weekly_longform():
     return WeeklyLongFormScheduler().plan_current_week()
 
 
+# --- Trend Intelligence & Content Exploration ---
+
+@app.get("/api/trends/dashboard")
+def get_trends_dashboard():
+    from src.intelligence.trend_agent import TrendIntelligenceAgent
+    ag = TrendIntelligenceAgent()
+    return {
+        "trends": ag.list_trends(limit=20),
+        "daily_report": ag.generate_daily_report(),
+        "weekly_report": ag.generate_weekly_report(),
+    }
+
+
+@app.post("/api/trends/refresh")
+def refresh_trends():
+    from src.intelligence.trend_agent import TrendIntelligenceAgent
+    ag = TrendIntelligenceAgent()
+    res = ag.refresh_from_public_feeds()
+    return {"refresh": res, "daily_report": ag.generate_daily_report()}
+
+
+@app.get("/api/exploration/status")
+def get_exploration_status():
+    from src.intelligence.exploration_engine import ExplorationEngine
+    return ExplorationEngine().get_status()
+
+
+@app.post("/api/exploration/propose")
+def propose_exploration_experiment(payload: Dict[str, Any]):
+    from src.intelligence.exploration_engine import ExplorationEngine
+    return ExplorationEngine().propose_experiment(
+        hypothesis=str(payload.get("hypothesis") or "Test new opening style"),
+        variable_tested=str(payload.get("variable_tested") or "hook_style"),
+        control_approach=str(payload.get("control_approach") or "standard_clip"),
+        test_approach=str(payload.get("test_approach") or "curiosity_story_hook"),
+        target_audience_hypothesis=str(payload.get("target_audience_hypothesis") or ""),
+        primary_metric=str(payload.get("primary_metric") or "avg_pct_viewed"),
+    )
+
+
 @app.get("/api/intelligence/telemetry")
 def get_telemetry_settings():
     from src.intelligence import MultiChannelTelemetryService
