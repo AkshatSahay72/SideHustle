@@ -1659,6 +1659,32 @@ def export_channel_history():
     return ChannelHistoryExporter().export_channel_history()
 
 
+# --- Autonomous Media Production Foundation ---
+
+@app.get("/api/foundation/status")
+def get_foundation_status():
+    from src.media_foundation import CapabilitiesRegistry
+    reg = CapabilitiesRegistry()
+    return {
+        "capabilities": reg.list_capabilities(),
+        "count": len(reg.list_capabilities()),
+        "execution_policy": "sequential_heavy_only",
+    }
+
+
+@app.post("/api/foundation/plan")
+def create_foundation_plan(payload: Dict[str, Any]):
+    from src.media_foundation import AdaptiveProductionPlanner
+    return AdaptiveProductionPlanner().build_plan(
+        content_objective=str(payload.get("content_objective") or "Create high-retention video"),
+        content_format=str(payload.get("content_format") or "shorts"),
+        source_media_path=str(payload.get("source_media_path") or ""),
+        needs_voiceover=bool(payload.get("needs_voiceover", True)),
+        requires_rights_approval=bool(payload.get("requires_rights_approval", False)),
+        target_platform=str(payload.get("target_platform") or "youtube"),
+    )
+
+
 @app.get("/api/intelligence/telemetry")
 def get_telemetry_settings():
     from src.intelligence import MultiChannelTelemetryService

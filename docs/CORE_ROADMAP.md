@@ -201,3 +201,13 @@ Status Legend: `[DONE]` | `[IN_PROGRESS]` | `[PENDING]` | `[BLOCKED]`
 - [x] **Phase 7–9 — Multi-Channel Telemetry & Shared Learning (`src/intelligence/telemetry_service.py`):** Defaults `DETAILED`, `INDEFINITE` local retention, `keep_local_metrics=True`, `auto_apply_validated_improvements=True`, strict allowlist blocking credentials/raw comments/scripts/owners, consent withdrawal, 3-layer validation, and auto-rollback on regression.
 - [x] **Phase 10–11 — Dashboard, API & Tests (`/api/intelligence/*`, `#intelligence-section`, `tests/test_master_intelligence.py`):** Verified end-to-end.
 - [ ] **Phase 12 — External Research & Data-Source Integration (`DEFERRED`):** Intentionally deferred until internal/multi-channel learning matures.
+
+---
+
+## Autonomous Media Production Foundation (`Tested`)
+
+- [x] **Capabilities Registry (`src/media_foundation/capabilities_registry.py`):** Structured registry describing 11 validated intelligence/production capabilities (inputs, outputs, dependencies, resource tiers, reliability, limitations, version).
+- [x] **Unified Media Understanding Layer (`src/media_foundation/media_understanding.py`):** Cached video shot/scene detection, audio energy/silence timeline, and semantic narrative structure (`beginning`/`development`/`payoff`) in `logs/shared_clip_engine.db` (`media_understanding_cache`).
+- [x] **Autonomous Editing Intelligence (`src/media_foundation/editing_intelligence.py`):** Context-aware EDL builder distinguishing opening dead air from meaningful pauses + 9-point edit quality evaluation with bounded revision passes (source media preserved).
+- [x] **Adaptive Voice Intelligence (`src/media_foundation/voice_intelligence.py`):** Content/language/audience profile selection (`en`/`hi`/`hinglish`) + WAV clipping/silence QA while preserving current production TTS default.
+- [x] **Adaptive Production Planner (`src/media_foundation/production_planner.py`):** Resumable, dependency-ordered sequential execution plans (`/api/foundation/status`, `/api/foundation/plan`), verified by `tests/test_media_foundation.py`.
