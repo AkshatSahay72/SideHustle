@@ -568,6 +568,35 @@ class AutoClipperAgent:
                         raw_video_slice_path = slice_info["file_path"]
                         fetch_start = slice_info["fetch_start"]
 
+                        # Local-first visual understanding (Stages 1-3: FFmpeg scan + dHash + local Ollama VLM; zero cloud vision)
+                        visual_summary = ""
+                        visual_model = ""
+                        visual_scene_count = 0
+                        try:
+                            from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
+                            lva = LocalVisualAnalyzer()
+                            vis_source_id = f"{slice_info['id']}_{int(abs_clip_start)}_{int(abs_clip_end)}"
+                            vis_res = lva.analyze_video(
+                                source_id=vis_source_id,
+                                media_path=raw_video_slice_path,
+                                scan_interval_sec=12.0,
+                                max_keyframes=4,
+                            )
+                            visual_model = str(vis_res.get("vlm_model") or vis_res.get("vlm_status") or "")
+                            visual_scene_count = len(vis_res.get("scenes") or [])
+                            descs = [
+                                (kf.get("local_description") or "").strip()
+                                for kf in (vis_res.get("keyframes") or [])
+                                if (kf.get("local_description") or "").strip()
+                            ]
+                            if descs:
+                                visual_summary = " | ".join(d[:140] for d in descs[:3])
+                                logger.info(f"[LocalVisual] ({visual_model}, {visual_scene_count} cuts): {visual_summary[:220]}")
+                            else:
+                                logger.info(f"[LocalVisual] Scan complete ({visual_model or 'cpu_only'}, {visual_scene_count} scene cuts).")
+                        except Exception as vis_err:
+                            logger.warning(f"[LocalVisual] Skipped visual scan for '{title}': {vis_err}")
+
                         output_filename = f"clip_{run_id}_{slice_info['id']}.mp4"
                         
                         # In the downloaded slice, the exact clip begins at (abs_clip_start - fetch_start)
@@ -831,29 +860,39 @@ class AutoClipperAgent:
                             "hook_score": highlight.get("hook_score", 8),
                             "hook_caption": hook_caption,
                             "reason": highlight.get("reason", ""),
+                            "visual_summary": visual_summary,
+                            "visual_model": visual_model,
+                            "visual_scene_count": visual_scene_count,
                             "upload_results": upload_results
                         })
                         yt_info = (upload_results or {}).get("youtube", {}) if isinstance(upload_results, dict) else {}
                         yt_st = str(yt_info.get("status", "")).lower()
+                        vis_note = f" • Visual ({visual_model}): {visual_summary}" if visual_summary else (f" • Visual: {visual_scene_count} cuts ({visual_model})" if visual_model else "")
                         if yt_st in ("published", "scheduled", "uploaded", "processing", "queued"):
                             dec_status = "published"
-                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • YouTube: {yt_st}{vis_note}"
                         elif yt_st == "paused_approval":
                             dec_status = "needs_approval"
-                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}"
+                            dec_reason = f"Selected ({virality_score}/100) but held for approval: {yt_info.get('error', '')}{vis_note}"
                         elif not self.upload_after_render:
                             dec_status = "saved_local"
-                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally"
+                            dec_reason = f"Selected ({virality_score}/100): {highlight.get('reason', '')} • Saved locally{vis_note}"
                         else:
                             dec_status = "upload_failed"
-                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}"
+                            dec_reason = f"Selected ({virality_score}/100) but upload failed: {yt_info.get('error', 'Unknown error')}{vis_note}"
                         self._record_decision(
                             status=dec_status,
                             title=title,
                             stream_title=stream_title,
                             reason=dec_reason,
                             score=virality_score,
-                            extra={"hook_caption": hook_caption, "duration_sec": highlight.get("duration")},
+                            extra={
+                                "hook_caption": hook_caption,
+                                "duration_sec": highlight.get("duration"),
+                                "visual_summary": visual_summary,
+                                "visual_model": visual_model,
+                                "visual_scene_count": visual_scene_count,
+                            },
                         )
 
                         done_count = self._get_progress_count(created_clips)

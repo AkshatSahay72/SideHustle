@@ -130,7 +130,7 @@ class LocalVisualAnalyzer:
             pass
         return None
 
-    def _describe_frame_local(self, image_path: Path, model_name: str, prompt: str = "Describe visible action, reaction, and on-screen text concisely.") -> Optional[str]:
+    def _describe_frame_local(self, image_path: Path, model_name: str, prompt: str = "Describe what is visible in this video frame in one short sentence.") -> Optional[str]:
         ok, _ = self.rm.can_run_local_llm()
         if not ok:
             return None
