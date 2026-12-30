@@ -615,6 +615,7 @@ class AutoClipperAgent:
                         has_burned_captions = False
                         try:
                             from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
+                            update_progress(3, "Visual Capture", "in_progress", "Capturing keyframes & running local VLM visual analysis...")
                             lva = LocalVisualAnalyzer()
                             vis_source_id = f"{slice_info['id']}_{int(abs_clip_start)}_{int(abs_clip_end)}"
                             vis_res = lva.analyze_video(
@@ -646,6 +647,8 @@ class AutoClipperAgent:
                                 has_burned_captions = bool(cap_chk.get("has_burned_captions", False))
                                 if has_burned_captions:
                                     logger.info(f"[LocalVisual] Burned-in captions detected ({cap_chk.get('votes_yes')}/{cap_chk.get('frames_checked')} frames) — will skip duplicate subtitles.")
+                            cap_msg = "captions found (dedup)" if has_burned_captions else "clean frame"
+                            update_progress(3, "Visual Capture", "completed", f"Local VLM ({visual_model or 'cpu'}): {visual_scene_count} cuts • {cap_msg}")
                         except Exception as vis_err:
                             logger.warning(f"[LocalVisual] Skipped visual scan for '{title}': {vis_err}")
 

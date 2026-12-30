@@ -939,9 +939,8 @@
                                 class="step-icon w-7 h-7 rounded-[4px] bg-[#171717] border border-[#262626] flex items-center justify-center font-mono font-medium text-[#737373] text-xs flex-shrink-0">
                                 3</div>
                             <div class="min-w-0">
-                                <div class="font-medium text-[#EDEDED] text-xs">Highlight &amp; Retention Scoring</div>
-                                <div class="text-[11px] text-[#737373] font-mono truncate">Gemini narrative scoring +
-                                    empirical WPM/latency calibration</div>
+                                <div class="font-medium text-[#EDEDED] text-xs">Highlight Scoring &amp; Visual Capture</div>
+                                <div class="text-[11px] text-[#737373] font-mono truncate">Narrative scoring + local VLM frame scan &amp; caption dedup</div>
                             </div>
                         </div>
                         <span
@@ -998,10 +997,14 @@
 
                 <!-- Engine Parameters Strip -->
                 <div
-                    class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A] text-[11px] font-mono">
+                    class="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#262626] border border-[#262626] rounded-[6px] bg-[#0A0A0A] text-[11px] font-mono">
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">TRANSCRIPTION</span>
                         <span id="engine-whisper-val" class="text-[#EDEDED]">Loading...</span>
+                    </div>
+                    <div class="px-3 py-2">
+                        <span class="text-[#737373] block">VISUAL CAPTURE</span>
+                        <span id="engine-visual-val" class="text-[#EDEDED]">Local VLM (Checking...)</span>
                     </div>
                     <div class="px-3 py-2">
                         <span class="text-[#737373] block">VOICE HOOK</span>
@@ -3220,6 +3223,7 @@
                 setTxt('vis-vlm-cnt', d.total_frames_vlm_analyzed ?? 0);
                 setTxt('vis-avg-time', `${d.avg_duration_sec ?? 0}s`);
                 setTxt('vis-vlm-model', d.local_vlm_detected || 'Deferred (no VLM)');
+                setTxt('engine-visual-val', d.local_vlm_detected ? `${d.local_vlm_detected} + Dedup` : 'CPU Only (dHash)');
                 const note = document.getElementById('visual-status-note');
                 if (note) {
                     note.innerText = d.local_vlm_detected
