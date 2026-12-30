@@ -1296,6 +1296,39 @@
                     <div id="intel-lf-list" class="space-y-1.5 text-[#737373]">Loading opportunities...</div>
                 </div>
             </div>
+
+            <!-- Adaptive Query Selector Validation & Attribution -->
+            <div class="border-t border-[#262626] pt-4 space-y-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-medium text-[#EDEDED]">Adaptive Query Selector Validation</span>
+                        <span id="qsel-version-badge" class="px-2 py-0.5 rounded-[4px] text-[10px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA]">--</span>
+                        <span id="qsel-status-badge" class="px-2 py-0.5 rounded-[4px] text-[10px] font-mono bg-[#171717] border border-[#262626] text-[#A1A1AA]">--</span>
+                    </div>
+                    <button type="button" onclick="fetchQuerySelectorValidation()" class="text-[11px] text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer">Refresh</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-2.5">
+                        <div class="text-[10px] text-[#737373]">Attributed Uploads</div>
+                        <div id="qsel-attr-val" class="text-sm font-semibold font-mono text-[#EDEDED] mt-0.5 tabular-nums">--</div>
+                    </div>
+                    <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-2.5">
+                        <div class="text-[10px] text-[#737373]">Windows (24h / 7d / 28d)</div>
+                        <div id="qsel-windows-val" class="text-sm font-semibold font-mono text-[#EDEDED] mt-0.5 tabular-nums">--</div>
+                    </div>
+                    <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-2.5">
+                        <div class="text-[10px] text-[#737373]">Shadow Delta (Eng.)</div>
+                        <div id="qsel-shadow-val" class="text-sm font-semibold font-mono text-[#EDEDED] mt-0.5 tabular-nums">--</div>
+                    </div>
+                    <div class="bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-2.5">
+                        <div class="text-[10px] text-[#737373]">Recommendation</div>
+                        <div id="qsel-rec-val" class="text-xs font-mono text-[#EDEDED] mt-1 truncate">--</div>
+                    </div>
+                </div>
+                <div id="qsel-buckets-list" class="text-xs text-[#737373] bg-[#0A0A0A] border border-[#262626] rounded-[6px] p-2.5">
+                    Waiting for attributed post-change uploads...
+                </div>
+            </div>
         </section>
 
         <!-- Trend Intelligence Section -->
@@ -3231,6 +3264,40 @@
             }
         }
 
+        async function fetchQuerySelectorValidation() {
+            try {
+                const res = await fetch('/api/intelligence/query-selector');
+                if (!res.ok) return;
+                const d = await res.json();
+                const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+                const attr = d.attribution || {};
+                const win = d.observation_windows || {};
+                const sh = d.last_shadow_test || {};
+                setTxt('qsel-version-badge', d.selector_version || 'qsel_v1.0');
+                setTxt('qsel-status-badge', d.enabled ? 'ACTIVE' : 'ROLLBACK');
+                setTxt('qsel-attr-val', `${attr.attributed_uploads ?? 0} / ${attr.total_uploads ?? 0} (${attr.completeness_pct ?? 0}%)`);
+                setTxt('qsel-windows-val', `${win['24h'] ?? 0} / ${win['7d'] ?? 0} / ${win['28d'] ?? 0}`);
+                setTxt('qsel-shadow-val', sh.engagement_delta != null ? `${sh.engagement_delta >= 0 ? '+' : ''}${sh.engagement_delta}` : '--');
+                setTxt('qsel-rec-val', (d.recommendation || '--').replace(/_/g, ' '));
+                const bl = document.getElementById('qsel-buckets-list');
+                if (bl) {
+                    const entries = Object.entries(d.buckets || {});
+                    if (!entries.length) {
+                        bl.innerText = 'No post-change attributed uploads yet — selector is collecting data cleanly.';
+                    } else {
+                        bl.innerHTML = entries.map(([name, info]) =>
+                            `<div class="flex items-center justify-between gap-2 py-1 border-b border-[#1F1F1F] last:border-b-0">
+                                <span class="text-[#EDEDED] font-mono">${escapeHtml(name)}</span>
+                                <span class="text-[#A1A1AA] font-mono tabular-nums">${info.published_with_video_id} pub • ${info.views} views • subs/1k: ${info.subs_per_1k_views ?? '--'} • ret: ${info.avg_pct_viewed ?? '--'}% • ${info.sample_status}</span>
+                            </div>`
+                        ).join('');
+                    }
+                }
+            } catch (e) {
+                console.debug('fetchQuerySelectorValidation skipped:', e);
+            }
+        }
+
         function init() {
             validateInputType(document.getElementById('target-query').value);
             fetchSettings();
@@ -3243,6 +3310,7 @@
             fetchStatus();
             fetchPipelineDecisions();
             fetchIntelligenceDashboard();
+            fetchQuerySelectorValidation();
             fetchTrendsDashboard();
             fetchExplorationStatus();
             fetchVisualStatus();
@@ -3250,6 +3318,7 @@
             checkCheckpoint();
 
             setInterval(fetchTrendsDashboard, 60000);
+            setInterval(fetchQuerySelectorValidation, 60000);
             setInterval(fetchExplorationStatus, 60000);
             setInterval(fetchVisualStatus, 60000);
             setInterval(fetchWeeklyLongform, 60000);
