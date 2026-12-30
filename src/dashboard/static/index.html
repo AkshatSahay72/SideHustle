@@ -619,7 +619,7 @@
         </section>
 
         <!-- Studio & Pipeline Stepper -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
             <!-- LEFT: Studio Configuration (5 cols) -->
             <section id="studio-section" aria-labelledby="studio-heading"
@@ -2044,6 +2044,11 @@
             if (placeholder) placeholder.remove();
             container.querySelectorAll('.skeleton').forEach(el => el.remove());
 
+            const singleMode = videos.length === 1;
+            container.className = singleMode
+                ? 'grid grid-cols-1 gap-4'
+                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4';
+
             const currentFilenames = new Set(videos.map(v => v.filename));
             Array.from(container.children).forEach(child => {
                 const fname = child.getAttribute('data-filename');
@@ -2055,23 +2060,33 @@
                 let card = document.getElementById(safeId);
                 if (!card) {
                     const temp = document.createElement('div');
+                    const cardLayout = singleMode
+                        ? 'bg-[#0A0A0A] border border-[#262626] rounded-[8px] overflow-hidden flex flex-col sm:flex-row'
+                        : 'bg-[#0A0A0A] border border-[#262626] rounded-[8px] overflow-hidden flex flex-col';
+                    const videoWrap = singleMode
+                        ? 'w-full sm:w-64 flex-shrink-0 aspect-[9/16] bg-[#111111] relative flex items-center justify-center'
+                        : 'aspect-[9/16] bg-[#111111] relative flex items-center justify-center';
                     temp.innerHTML = `
-                        <article id="${safeId}" data-filename="${escapeHtml(v.filename)}" class="bg-[#0A0A0A] border border-[#262626] rounded-[8px] overflow-hidden flex flex-col">
-                            <div class="aspect-[9/16] bg-[#111111] relative flex items-center justify-center">
+                        <article id="${safeId}" data-filename="${escapeHtml(v.filename)}" class="${cardLayout}">
+                            <div class="${videoWrap}">
                                 <video src="${v.url}" controls preload="metadata" playsinline webkit-playsinline class="w-full h-full object-cover" aria-label="Video short: ${escapeHtml(v.filename)}"></video>
                             </div>
-                            <div class="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
-                                <div>
-                                    <h4 class="font-medium text-[#EDEDED] text-xs truncate font-mono" title="${escapeHtml(v.filename)}">${escapeHtml(v.filename)}</h4>
-                                    <div class="flex items-center justify-between text-[11px] text-[#737373] font-mono tabular-nums mt-1">
+                            <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                                <div class="space-y-1.5">
+                                    <h4 class="font-medium text-[#EDEDED] ${singleMode ? 'text-sm' : 'text-xs'} truncate font-mono" title="${escapeHtml(v.filename)}">${escapeHtml(v.filename)}</h4>
+                                    <div class="flex items-center justify-between text-[11px] text-[#737373] font-mono tabular-nums">
                                         <span>${v.size_mb} MB</span>
                                         <span>${v.modified.split(' ')[0]}</span>
                                     </div>
+                                    ${singleMode ? '<p class="text-xs text-[#A1A1AA] pt-1">Local render ready. Click Upload to YouTube to publish directly through the verified publishing queue.</p>' : ''}
                                 </div>
-                                <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#262626] text-[11px]">
-                                    <a href="${v.url}" download="${escapeHtml(v.filename)}" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out">Download</a>
-                                    <button type="button" onclick="copyVideoLink('${v.url}')" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out cursor-pointer">Copy URL</button>
-                                    <button type="button" onclick="confirmDeleteVideo('${escapeHtml(v.filename)}')" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#A1A1AA] hover:text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out cursor-pointer">Delete</button>
+                                <div class="space-y-2 pt-2 border-t border-[#262626]">
+                                    <button type="button" onclick="uploadGalleryVideo('${escapeHtml(v.filename)}', this)" class="w-full py-2 text-center text-xs font-medium bg-[#2563EB] hover:bg-[#1D4ED8] text-white rounded-[6px] transition-colors duration-150 ease-out cursor-pointer">Upload to YouTube</button>
+                                    <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+                                        <a href="${v.url}" download="${escapeHtml(v.filename)}" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out">Download</a>
+                                        <button type="button" onclick="copyVideoLink('${v.url}')" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out cursor-pointer">Copy URL</button>
+                                        <button type="button" onclick="confirmDeleteVideo('${escapeHtml(v.filename)}')" class="py-1.5 text-center font-medium bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#A1A1AA] hover:text-[#EDEDED] rounded-[4px] transition-colors duration-150 ease-out cursor-pointer">Delete</button>
+                                    </div>
                                 </div>
                             </div>
                         </article>
@@ -2082,6 +2097,38 @@
                     if (vid) vid.addEventListener('play', () => pauseOtherVideos(vid));
                 }
             });
+        }
+
+        async function uploadGalleryVideo(filename, btnEl) {
+            const origText = btnEl ? btnEl.innerText : 'Upload to YouTube';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.innerText = 'Uploading...';
+            }
+            try {
+                const res = await fetch(`/api/video/${encodeURIComponent(filename)}/upload`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({}),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast('Upload Failed', data.detail || 'Could not upload video.', 'error');
+                    if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+                    return;
+                }
+                const st = (data.status || '').toLowerCase();
+                if (st === 'published' || st === 'already_published' || st === 'youtube_processing') {
+                    showToast('YouTube Upload', `${filename}: ${st.toUpperCase()}${data.youtube_url ? ' — ' + data.youtube_url : ''}`, 'success');
+                    fetchVideos();
+                } else {
+                    showToast('Upload Status', `${filename}: ${data.message || st}`, 'warning');
+                    if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+                }
+            } catch (e) {
+                showToast('Upload Error', String(e), 'error');
+                if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
+            }
         }
 
         function filterVideos(term) {

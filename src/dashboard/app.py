@@ -901,6 +901,60 @@ def delete_video(filename: str):
     logger.info(f"User deleted video file: {clean_name}")
     return {"status": "deleted", "filename": clean_name}
 
+
+class DirectUploadRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+
+
+@app.post("/api/video/{filename}/upload")
+def upload_local_video_direct(filename: str, req: Optional[DirectUploadRequest] = None):
+    """Directly uploads a local Output Gallery .mp4 to YouTube via PublishingQueue & YouTube Data API v3."""
+    clean_name = Path(filename).name
+    target_p = OUTPUT_DIR / clean_name
+    if not target_p.exists() or not target_p.is_file():
+        raise HTTPException(status_code=404, detail=f"Video file not found: {clean_name}")
+
+    from src.upload.publishing_queue import PublishingQueue
+    from src.upload.youtube_api import YouTubeAPIScheduler, CLIENT_SECRETS_FILE, TOKEN_FILE
+
+    if not TOKEN_FILE.exists() and not CLIENT_SECRETS_FILE.exists():
+        raise HTTPException(status_code=400, detail="YouTube API not configured (missing token.json / client_secrets.json).")
+
+    body = req or DirectUploadRequest()
+    title = (body.title or "").strip()
+    description = (body.description or "").strip()
+    if not title:
+        # Derive a clean readable title from filename when user clicks one-click upload
+        stem = target_p.stem.replace("_", " ").replace("-", " ").strip()
+        title = f"{stem[:80]} #Shorts"
+    if not description:
+        description = "Uploaded directly from SideHustle Studio.\n\n#Shorts #Trending"
+
+    pub_queue = PublishingQueue()
+    job = pub_queue.create_job(
+        video_path=str(target_p.resolve()),
+        title=title,
+        description=description,
+        engagement_comment="",
+        source_video_id=target_p.stem,
+        content_pillar="",
+        presentation_format="short_commentary",
+        initial_state="READY_TO_UPLOAD",
+    )
+    api_scheduler = YouTubeAPIScheduler()
+    res = pub_queue.process_job(job["job_id"], uploader=api_scheduler, delete_after_verify=True)
+    status = res.get("status", "unknown")
+    j_out = res.get("job") or {}
+    return {
+        "status": status,
+        "filename": clean_name,
+        "job_id": job["job_id"],
+        "youtube_video_id": j_out.get("youtube_video_id", ""),
+        "youtube_url": j_out.get("youtube_url", ""),
+        "message": j_out.get("last_error") or f"Upload status: {status}",
+    }
+
 @app.get("/api/system")
 def get_system_metrics():
     """Returns dynamic disk usage, real hardware telemetry, and active engine config."""
