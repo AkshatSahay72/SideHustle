@@ -1641,6 +1641,24 @@ def sync_intelligence_engine():
     }
 
 
+@app.post("/api/intelligence/calibrate")
+def calibrate_intelligence_model():
+    from src.intelligence import AdaptiveLearningEngine
+    return AdaptiveLearningEngine().calibrate_model()
+
+
+@app.get("/api/intelligence/channel-history")
+def get_channel_history():
+    from src.analytics.channel_history import ChannelHistoryExporter
+    return ChannelHistoryExporter().build_channel_history()
+
+
+@app.post("/api/intelligence/channel-history/export")
+def export_channel_history():
+    from src.analytics.channel_history import ChannelHistoryExporter
+    return ChannelHistoryExporter().export_channel_history()
+
+
 @app.get("/api/intelligence/telemetry")
 def get_telemetry_settings():
     from src.intelligence import MultiChannelTelemetryService
