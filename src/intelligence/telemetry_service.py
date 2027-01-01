@@ -58,6 +58,33 @@ APPROVED_TELEMETRY_FIELDS = {
     "prediction_error",
     "recommendation_followed",
     "experiment_succeeded",
+    # Segregated self-learning taxonomy & signals (zero PII / zero raw media)
+    "event_type",
+    "schema_version",
+    "record_scope",
+    "style",
+    "source_type",
+    "evidence_tier",
+    "word_count",
+    "tts_speed",
+    "shorts_part_max_sec",
+    "shorts_parts_count",
+    "gameplay_verified",
+    "motion_score",
+    "vlm_status",
+    "qa_verdict",
+    "has_burned_captions",
+    "visual_scene_count",
+    "aspect_ratio",
+    "bucket",
+    "outcome_status",
+    "selector_version",
+    "sample_count",
+    "baseline_mae",
+    "candidate_mae",
+    "top_driver",
+    "corroborated_source_count",
+    "score",
 }
 FORBIDDEN_KEYWORDS = (
     "password", "token", "secret", "api_key", "credential", "email", "phone",
@@ -332,6 +359,166 @@ class MultiChannelTelemetryService:
                 "duplicates": 0,
                 "pending": len(record_ids),
             }
+
+    def collect_and_sync_learning_signals(
+        self,
+        *,
+        logs_dir: Optional[Path] = None,
+        sync_now: bool = True,
+        max_per_source: int = 25,
+    ) -> Dict[str, Any]:
+        """
+        Collects cleanly segregated, anonymized self-learning records from local
+        SideHustle logs/DBs into `telemetry_outbox` and syncs them to MongoDB Atlas
+        through the write-only Vercel proxy.
+
+        Segregated `event_type` streams:
+        - `story_monologue_outcome`  (long-form + Part 1/2 Shorts performance & QA)
+        - `short_outcome`            (decision score, outcome, burned-caption & QA signals)
+        - `visual_qa_signal`         (local VLM/CPU motion & caption detection telemetry)
+        - `query_selector_outcome`   (proven vs experimental vs urgent_news routing)
+        - `learning_cycle_summary`   (tuner profile & evidence tier checkpoints)
+        """
+        settings = self.get_settings()
+        if not settings["consent_active"] or settings["telemetry_mode"] == "OFF":
+            return {"status": "blocked_consent_off", "queued": 0, "by_type": {}, "sync": None}
+
+        from src.utils.config import LOGS_DIR
+        ldir = Path(logs_dir or LOGS_DIR)
+        by_type: Dict[str, int] = {}
+        total_queued = 0
+
+        def _enqueue(evt_type: str, scope: str, fields: Dict[str, Any]) -> None:
+            nonlocal total_queued
+            rec = {
+                "event_type": evt_type,
+                "schema_version": "sl_v1",
+                "record_scope": scope,
+                **fields,
+            }
+            out = self.enqueue_telemetry_record(rec)
+            if out.get("queued"):
+                total_queued += 1
+                by_type[evt_type] = by_type.get(evt_type, 0) + 1
+
+        # 1. Story Monologue packages (long-form + Part 1/2 Shorts)
+        story_file = ldir / "story_monologues.json"
+        if story_file.exists():
+            try:
+                items = json.loads(story_file.read_text(encoding="utf-8"))
+                if isinstance(items, list):
+                    for pkg in items[-max_per_source:]:
+                        lf = pkg.get("longform") or {}
+                        gp = pkg.get("gameplay") or {}
+                        ver = gp.get("verification") or {}
+                        _enqueue("story_monologue_outcome", "longform", {
+                            "content_record_id": str(pkg.get("story_id") or "")[:64],
+                            "content_format": "longform_gameplay_monologue",
+                            "style": str(pkg.get("style") or "spicy_story")[:40],
+                            "source_type": str(pkg.get("source_type") or "")[:40],
+                            "evidence_tier": str(pkg.get("evidence_tier") or "cold_start")[:32],
+                            "word_count": int(pkg.get("word_count") or 0),
+                            "duration_sec": float(lf.get("duration_sec") or 0.0),
+                            "shorts_parts_count": len(pkg.get("shorts_parts") or []),
+                            "gameplay_verified": bool(ver.get("verified", False)),
+                            "motion_score": float(ver.get("motion_score") or 0.0),
+                            "vlm_status": str(ver.get("vlm_status") or "")[:40],
+                            "qa_verdict": str(lf.get("qa_verdict") or "")[:16],
+                            "corroborated_source_count": len(pkg.get("corroborating_sources") or []),
+                        })
+            except Exception:
+                pass
+
+        # 2. Short clip decisions & visual QA signals
+        dec_file = ldir / "pipeline_decisions.json"
+        if dec_file.exists():
+            try:
+                decs = json.loads(dec_file.read_text(encoding="utf-8"))
+                if isinstance(decs, list):
+                    for d in decs[-max_per_source:]:
+                        rec_id = f"{d.get('timestamp', '')}|{d.get('status', '')}|{d.get('score', '')}"
+                        _enqueue("short_outcome", "short", {
+                            "content_record_id": hashlib.sha256(rec_id.encode("utf-8")).hexdigest()[:16],
+                            "content_format": str(d.get("format") or "short_commentary")[:40],
+                            "outcome_status": str(d.get("status") or "unknown")[:32],
+                            "score": float(d["score"]) if d.get("score") is not None else None,
+                            "duration_sec": float(d.get("duration_sec") or 0.0),
+                            "has_burned_captions": bool(d.get("has_burned_captions", False)),
+                            "visual_scene_count": int(d.get("visual_scene_count") or 0),
+                            "vlm_status": str(d.get("visual_model") or "")[:40],
+                        })
+            except Exception:
+                pass
+
+        # 3. Query selector routing history
+        qhist_file = ldir / "query_selection_history.json"
+        if qhist_file.exists():
+            try:
+                qitems = json.loads(qhist_file.read_text(encoding="utf-8"))
+                if isinstance(qitems, list):
+                    for q in qitems[-max_per_source:]:
+                        qid = f"{q.get('timestamp', '')}|{q.get('bucket', '')}|{q.get('score', '')}"
+                        _enqueue("query_selector_outcome", "discovery", {
+                            "content_record_id": hashlib.sha256(qid.encode("utf-8")).hexdigest()[:16],
+                            "bucket": str(q.get("bucket") or "unknown")[:32],
+                            "evidence_tier": str(q.get("evidence_tier") or "cold_start")[:32],
+                            "selector_version": str(q.get("selector_version") or "qs_v1")[:32],
+                            "score": float(q["score"]) if q.get("score") is not None else None,
+                        })
+            except Exception:
+                pass
+
+        # 4. Story tuning / learning cycle checkpoint
+        tune_file = ldir / "story_tuning_profile.json"
+        if tune_file.exists():
+            try:
+                prof = json.loads(tune_file.read_text(encoding="utf-8"))
+                if isinstance(prof, dict):
+                    _enqueue("learning_cycle_summary", "story_tuner", {
+                        "content_record_id": f"{prof.get('version', 'st')}_{prof.get('updated_at', '')[:13]}",
+                        "learning_engine_version": str(prof.get("version") or "story_tune_v1")[:32],
+                        "evidence_tier": str(prof.get("evidence_tier") or "cold_start")[:32],
+                        "sample_count": int(prof.get("observed_videos") or 0),
+                        "tts_speed": float(prof.get("tts_speed") or 0.95),
+                        "shorts_part_max_sec": float(prof.get("shorts_part_max_sec") or 56.0),
+                    })
+            except Exception:
+                pass
+
+        # 5. Live YouTube analytics snapshots (read-only join from growth_intelligence.db)
+        if self.db_path.exists():
+            try:
+                with self._connect() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT video_id, views, likes, comments, shares, subscribers_gained, avg_pct_viewed, captured_at
+                        FROM analytics_snapshots
+                        ORDER BY captured_at DESC
+                        LIMIT ?
+                        """,
+                        (max_per_source,),
+                    ).fetchall()
+                    for r in rows:
+                        snap_id = f"{r['video_id']}|{str(r['captured_at'] or '')[:10]}"
+                        _enqueue("short_outcome", "youtube_snapshot", {
+                            "content_record_id": hashlib.sha256(snap_id.encode("utf-8")).hexdigest()[:16],
+                            "views": float(r["views"] or 0.0),
+                            "likes": float(r["likes"] or 0.0),
+                            "comments_count": float(r["comments"] or 0.0),
+                            "shares_count": float(r["shares"] or 0.0),
+                            "subscribers_gained": float(r["subscribers_gained"] or 0.0),
+                            "avg_pct_viewed": float(r["avg_pct_viewed"] or 0.0) if r["avg_pct_viewed"] is not None else None,
+                        })
+            except Exception:
+                pass
+
+        sync_res = self.sync_pending_to_cloud(max_batch=50) if sync_now else None
+        return {
+            "status": "ok",
+            "queued": total_queued,
+            "by_type": by_type,
+            "sync": sync_res,
+        }
 
     def validate_and_apply_package(
         self,

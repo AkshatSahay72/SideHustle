@@ -66,6 +66,32 @@ class TestTelemetryCloudSync(unittest.TestCase):
                 self.assertEqual(res["status"], "retry_http_500")
                 self.assertEqual(res["pending"], 1)
 
+    def test_collect_and_sync_segregates_event_types_and_deduplicates(self):
+        import json
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            ldir = Path(td) / "logs"
+            ldir.mkdir()
+            (ldir / "story_monologues.json").write_text(json.dumps([{
+                "story_id": "st_1",
+                "style": "spicy_story",
+                "source_type": "llm_original",
+                "word_count": 700,
+                "longform": {"duration_sec": 245.0, "qa_verdict": "PASS"},
+                "gameplay": {"verification": {"verified": True, "motion_score": 53.6, "vlm_status": "vlm_weak_cpu_motion_verified"}},
+                "shorts_parts": [{"part": 1}, {"part": 2}],
+            }]), encoding="utf-8")
+            (ldir / "story_tuning_profile.json").write_text(json.dumps({
+                "version": "story_tune_v1", "updated_at": "2027-01-01T12:00:00Z",
+                "evidence_tier": "cold_start", "observed_videos": 0, "tts_speed": 0.95, "shorts_part_max_sec": 56.0,
+            }), encoding="utf-8")
+            svc = MultiChannelTelemetryService(db_path=Path(td) / "growth.db")
+            res1 = svc.collect_and_sync_learning_signals(logs_dir=ldir, sync_now=False)
+            self.assertEqual(res1["by_type"].get("story_monologue_outcome"), 1)
+            self.assertEqual(res1["by_type"].get("learning_cycle_summary"), 1)
+            # Re-running must deduplicate (0 new queued)
+            res2 = svc.collect_and_sync_learning_signals(logs_dir=ldir, sync_now=False)
+            self.assertEqual(res2["queued"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

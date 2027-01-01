@@ -165,6 +165,15 @@ class CoreIdleWorker:
                 task_type="self_development",
                 resource_tier="light",
             )
+            self.ts.enqueue(
+                workspace_id="core_development",
+                skill_name="sync_cloud_telemetry",
+                payload={},
+                priority=4,
+                dedup_key=f"telemetry_sync_{today}",
+                task_type="telemetry_sync",
+                resource_tier="light",
+            )
             if is_overnight:
                 self.ts.enqueue(
                     workspace_id="learning_datascience",

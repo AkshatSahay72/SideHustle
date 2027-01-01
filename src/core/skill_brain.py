@@ -383,6 +383,22 @@ class SkillBrain:
                 timeout_sec=900.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="sync_cloud_telemetry",
+                description="Collect segregated, anonymized self-learning signals across stories, Shorts, visual QA, query routing, and analytics and sync them to MongoDB Atlas via Vercel proxy.",
+                input_schema={},
+                output_schema={"status": "str", "queued": "int", "by_type": "dict"},
+                handler=lambda _: self._handle_sync_cloud_telemetry(),
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=30.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_sync_cloud_telemetry() -> Dict[str, Any]:
+        from src.intelligence.telemetry_service import MultiChannelTelemetryService
+        return MultiChannelTelemetryService().collect_and_sync_learning_signals(sync_now=True)
 
     @staticmethod
     def _handle_story_monologue_batch(payload: Dict[str, Any]) -> Dict[str, Any]:
