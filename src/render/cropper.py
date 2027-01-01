@@ -7,7 +7,8 @@ and encodes using high-efficiency multi-threaded CPU/GPU pipelines.
 import os
 import subprocess
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
+import numpy as np
 from src.utils.config import OUTPUT_DIR
 from src.utils.logger import logger
 
@@ -41,6 +42,72 @@ class VideoRenderer:
         posix = path.resolve().as_posix()
         return posix.replace(":", r"\:")
 
+    @staticmethod
+    def detect_audio_punch_peaks(
+        raw_video_path: str,
+        clip_start: float,
+        clip_end: float,
+        max_peaks: int = 3,
+        min_spacing_sec: float = 5.0,
+    ) -> List[float]:
+        """Detects high-energy audio moments inside [clip_start, clip_end] for punch-in zoom cuts.
+        Streams 16kHz mono PCM from FFmpeg stdout (zero temp files, deterministic CPU/NumPy).
+        """
+        dur = float(clip_end) - float(clip_start)
+        if dur < 8.0 or not Path(raw_video_path).exists():
+            return []
+        try:
+            cmd = [
+                "ffmpeg", "-v", "quiet",
+                "-ss", str(clip_start),
+                "-to", str(clip_end),
+                "-i", str(Path(raw_video_path).resolve()),
+                "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
+            ]
+            res = subprocess.run(cmd, capture_output=True, timeout=20)
+            if res.returncode != 0 or not res.stdout:
+                return []
+            samples = np.frombuffer(res.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+            win = 4000  # 0.25s windows at 16kHz
+            n_wins = len(samples) // win
+            if n_wins < 20:
+                return []
+            rms = np.sqrt(np.mean(samples[: n_wins * win].reshape(n_wins, win) ** 2, axis=1))
+            mean_r = float(np.mean(rms))
+            std_r = float(np.std(rms))
+            if std_r <= 1e-4:
+                return []
+            thresh = mean_r + 1.1 * std_r
+            # Ignore first 2.0s and last 1.5s so opening hook and ending stay clean
+            valid = [
+                (i * 0.25, float(rms[i]))
+                for i in range(n_wins)
+                if 2.0 <= i * 0.25 <= (dur - 1.5) and rms[i] >= thresh
+            ]
+            valid.sort(key=lambda x: x[1], reverse=True)
+            chosen: List[float] = []
+            for t_sec, _ in valid:
+                if all(abs(t_sec - p) >= min_spacing_sec for p in chosen):
+                    chosen.append(round(t_sec, 2))
+                if len(chosen) >= max_peaks:
+                    break
+            chosen.sort()
+            return chosen
+        except Exception as e:
+            logger.debug(f"Audio punch-peak scan skipped: {e}")
+            return []
+
+    @staticmethod
+    def build_zoom_crop_filter(punch_peaks: Optional[List[float]] = None, punch_amount: float = 0.12, hold_sec: float = 1.8) -> str:
+        """Builds an FFmpeg crop expression combining smooth 1.0->1.06x push-in with punch-in peak zooms."""
+        terms = ["1", "0.06*min(t/35\\,1)"]
+        for pk in (punch_peaks or [])[:3]:
+            p0 = round(float(pk), 2)
+            p1 = round(float(pk) + hold_sec, 2)
+            terms.append(f"{punch_amount}*between(t\\,{p0}\\,{p1})")
+        z_expr = "+".join(terms)
+        return f"crop=w='trunc(iw/({z_expr})/2)*2':h='trunc(ih/({z_expr})/2)*2':x='(iw-ow)/2':y='(ih-oh)/2'"
+
     def render_vertical_short(
         self,
         raw_video_path: str,
@@ -50,6 +117,8 @@ class VideoRenderer:
         output_filename: str,
         use_gpu: bool = False,
         framing_mode: str = "center",
+        use_punch_zoom: bool = True,
+        punch_peaks: Optional[List[float]] = None,
     ) -> str:
         """
         Renders the vertical video with optional burned-in animated subtitles.
@@ -68,8 +137,13 @@ class VideoRenderer:
             escaped_ass = self.escape_ffmpeg_path(Path(ass_subtitle_path))
             ass_filter_suffix = f",ass='{escaped_ass}'"
 
-        # Subtle 1.0x -> 1.06x push-in zoom pattern interrupt keeps static talking-head/cinema shots dynamic
-        push_in = "crop=w='trunc(iw/(1+0.06*min(t/35,1))/2)*2':h='trunc(ih/(1+0.06*min(t/35,1))/2)*2':x='(iw-ow)/2':y='(ih-oh)/2'"
+        # Dynamic zoom: smooth 1.0x -> 1.06x push-in + instant +0.12x punch-in zooms on audio reaction peaks
+        peaks = punch_peaks
+        if peaks is None and use_punch_zoom:
+            peaks = self.detect_audio_punch_peaks(raw_video_path, clip_start, clip_end, max_peaks=3)
+            if peaks:
+                logger.info(f"Audio punch-in zoom cuts armed at: {[f'{p:.1f}s' for p in peaks]}")
+        push_in = self.build_zoom_crop_filter(peaks if use_punch_zoom else [])
         if framing_mode == "cinema_blur":
             video_filter = (
                 "split=2[bg][fg];"
