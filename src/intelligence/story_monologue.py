@@ -680,11 +680,13 @@ class StoryMonologueEngine:
         master_wav = work_dir / "master_voice.wav"
         studio_vocal_chain = (
             "volume=-2dB,"
-            "highpass=f=80,"
+            "highpass=f=85,"
+            "lowpass=f=10000,"
+            "afftdn=nf=-30:nr=8,"
             "equalizer=f=280:width_type=o:width=1.2:g=-2.5,"
             "equalizer=f=180:width_type=o:width=1.0:g=1.5,"
-            "equalizer=f=3200:width_type=o:width=1.2:g=2.8,"
-            "equalizer=f=7500:width_type=o:width=1.5:g=-1.5,"
+            "equalizer=f=3200:width_type=o:width=1.2:g=2.5,"
+            "equalizer=f=7500:width_type=o:width=1.5:g=-2.0,"
             "acompressor=threshold=-20dB:ratio=2.4:attack=12:release=140:makeup=2,"
             "loudnorm=I=-14:TP=-1.5:LRA=9"
         )
