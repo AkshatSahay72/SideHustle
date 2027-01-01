@@ -133,6 +133,10 @@
             border: 1px solid var(--sh-border);
         }
 
+        .sh-page-hidden {
+            display: none !important;
+        }
+
         .tabular-nums {
             font-variant-numeric: tabular-nums;
         }
@@ -254,19 +258,12 @@
 
         <!-- Secondary Full-Width Navigation Row (zero clipping, zero scrollbar) -->
         <nav class="hidden lg:block border-t border-[#1F1F1F] bg-[#0A0A0A]" aria-label="Primary Navigation">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-1 flex-wrap text-xs font-medium whitespace-nowrap">
-                <a href="#sidehustle-core-section" class="sh-nav-link is-active">Core</a>
-                <a href="#insights-section" class="sh-nav-link">Insights</a>
-                <a href="#studio-section" class="sh-nav-link">Studio</a>
-                <a href="#trends-section" class="sh-nav-link">Trends</a>
-                <a href="#experiments-section" class="sh-nav-link">Experiments</a>
-                <a href="#intelligence-section" class="sh-nav-link">Intelligence</a>
-                <a href="#visual-section" class="sh-nav-link">Visual Lab</a>
-                <a href="#longform-section" class="sh-nav-link">Long-form</a>
-                <a href="#benchmark-section" class="sh-nav-link">Benchmarks</a>
-                <a href="#review-section" class="sh-nav-link">Queue</a>
-                <a href="#gallery-section" class="sh-nav-link">Output</a>
-                <a href="#logs-section" class="sh-nav-link">Logs</a>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-1.5 text-xs font-medium whitespace-nowrap">
+                <a href="#home" class="sh-nav-link is-active">Home</a>
+                <a href="#intelligence" class="sh-nav-link">Intelligence</a>
+                <a href="#lab" class="sh-nav-link">Research Lab</a>
+                <a href="#library" class="sh-nav-link">Library</a>
+                <a href="#logs" class="sh-nav-link">Logs &amp; Tasks</a>
             </div>
         </nav>
 
@@ -320,7 +317,7 @@
     <main id="main-content" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-6">
 
         <!-- Unified System Telemetry Strip (Replaces 4 symmetrical floating cards) -->
-        <section aria-label="System Telemetry"
+        <section id="system-telemetry-strip" aria-label="System Telemetry"
             class="bg-[#111111] border border-[#262626] rounded-[8px] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#262626]">
             <div class="p-4">
                 <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373] block">Local
@@ -621,7 +618,7 @@
         </section>
 
         <!-- Studio & Pipeline Stepper -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div id="studio-page-wrapper" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
             <!-- LEFT: Studio Configuration (5 cols) -->
             <section id="studio-section" aria-labelledby="studio-heading"
@@ -2915,20 +2912,73 @@
             }
         }
 
-        // Active Navigation Scroll-Spy
-        (function initNavScrollSpy() {
+        // Grouped 5-Page Router (Home default; keeps related panels together)
+        (function initGroupedPages() {
             const links = Array.from(document.querySelectorAll('header nav a.sh-nav-link'));
-            if (!links.length || !('IntersectionObserver' in window)) return;
-            const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
-            const obs = new IntersectionObserver(entries => {
-                entries.forEach(entry => {
-                    if (!entry.isIntersecting) return;
-                    links.forEach(l => { l.classList.remove('is-active'); l.removeAttribute('aria-current'); });
-                    const active = byId.get(entry.target.id);
-                    if (active) { active.classList.add('is-active'); active.setAttribute('aria-current', 'page'); }
+            if (!links.length) return;
+
+            const pages = {
+                home: ['system-telemetry-strip', 'sidehustle-core-section', 'studio-page-wrapper'],
+                intelligence: ['insights-section', 'intelligence-section', 'benchmark-section'],
+                lab: ['trends-section', 'experiments-section', 'visual-section', 'longform-section'],
+                library: ['review-section', 'gallery-section'],
+                logs: ['logs-section'],
+            };
+
+            const sectionToPage = {
+                'sidehustle-core-section': 'home',
+                'studio-section': 'home',
+                'stepper-section': 'home',
+                'insights-section': 'intelligence',
+                'intelligence-section': 'intelligence',
+                'benchmark-section': 'intelligence',
+                'trends-section': 'lab',
+                'experiments-section': 'lab',
+                'visual-section': 'lab',
+                'longform-section': 'lab',
+                'review-section': 'library',
+                'gallery-section': 'library',
+                'logs-section': 'logs',
+            };
+
+            const allIds = new Set();
+            Object.values(pages).forEach(arr => arr.forEach(id => allIds.add(id)));
+
+            function showPage(key, updateHash = true) {
+                const resolved = pages[key] ? key : (sectionToPage[key] || 'home');
+                const visible = new Set(pages[resolved]);
+                allIds.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.classList.toggle('sh-page-hidden', !visible.has(id));
                 });
-            }, { rootMargin: '-25% 0px -65% 0px', threshold: 0.01 });
-            byId.forEach((_, id) => { const el = document.getElementById(id); if (el) obs.observe(el); });
+                links.forEach(a => {
+                    const target = (a.getAttribute('href') || '').replace(/^#/, '');
+                    const active = target === resolved;
+                    a.classList.toggle('is-active', active);
+                    if (active) a.setAttribute('aria-current', 'page');
+                    else a.removeAttribute('aria-current');
+                });
+                if (updateHash && window.location.hash !== `#${resolved}`) {
+                    history.replaceState(null, '', `#${resolved}`);
+                }
+                window.scrollTo({ top: 0, behavior: 'auto' });
+            }
+
+            links.forEach(a => {
+                a.addEventListener('click', (e) => {
+                    const target = (a.getAttribute('href') || '').replace(/^#/, '');
+                    e.preventDefault();
+                    showPage(target, true);
+                });
+            });
+
+            window.addEventListener('hashchange', () => {
+                showPage((window.location.hash || '').replace(/^#/, ''), false);
+            });
+
+            window.showDashboardPage = showPage;
+            showPage((window.location.hash || '').replace(/^#/, '') || 'home', false);
         })();
 
         async function triggerCoreBackup() {
