@@ -23,7 +23,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -707,6 +707,8 @@ class StoryMonologueEngine:
         time_offset: float = 0.0,
         window_start: float = 0.0,
         window_end: Optional[float] = None,
+        outro_cta: str = "",
+        outro_cta_duration: float = 4.2,
     ) -> Path:
         """Writes crisp animated active-word ASS subtitles for both 16:9 and 9:16 renders."""
         header = (
@@ -760,8 +762,46 @@ class StoryMonologueEngine:
                         parts.append(txt)
                 lines.append(f"Dialogue: 1,{st},{en},Default,,0,0,0,,{' '.join(parts)}\n")
 
+        if outro_cta:
+            total_len = (window_end - window_start) if (window_end is not None and window_end > window_start) else (filtered[-1]["end"] if filtered else 0.0)
+            cta_start = max(0.0, total_len - outro_cta_duration)
+            cta_end = max(cta_start + 1.5, total_len)
+            lines.append(
+                f"Dialogue: 3,{format_ass_time(cta_start)},{format_ass_time(cta_end)},Banner,,0,0,0,,{_escape_ass_text(outro_cta.upper())}\n"
+            )
+
         out_path.write_text("".join(lines), encoding="utf-8")
         return out_path
+
+    @staticmethod
+    def build_staggered_schedule(
+        start_at: Optional[datetime] = None,
+        stagger_hours: float = 3.0,
+        shorts_count: int = 2,
+    ) -> List[Dict[str, str]]:
+        """
+        Builds a staggered publish schedule so the long-form video and Part 1 / Part 2
+        Shorts are NEVER posted all at once. Default gap: 3 hours between uploads.
+        """
+        base = start_at or (datetime.now(timezone.utc) + timedelta(minutes=30))
+        gap = timedelta(hours=max(1.0, float(stagger_hours)))
+        slots = [
+            {
+                "role": "longform",
+                "publish_at_utc": base.isoformat(),
+                "offset_hours": "0h",
+                "note": "Publish full story first so Shorts viewers can immediately click through.",
+            }
+        ]
+        for p in range(1, shorts_count + 1):
+            ts = base + gap * p
+            slots.append({
+                "role": f"short_part_{p}",
+                "publish_at_utc": ts.isoformat(),
+                "offset_hours": f"+{int(round(stagger_hours * p))}h",
+                "note": f"Post Part {p} teaser {int(round(stagger_hours * p))}h after long-form to sustain discovery.",
+            })
+        return slots
 
     # ------------------------------------------------------------------
     # 6. Full Production Orchestrator (Long-Form + Part 1 + Part 2)
@@ -777,6 +817,7 @@ class StoryMonologueEngine:
         gameplay_queries: Optional[List[str]] = None,
         make_shorts_parts: bool = True,
         voice: str = "Natural",
+        stagger_hours: float = 3.0,
     ) -> Dict[str, Any]:
         """
         Generates a complete story package in `output/`:
@@ -853,16 +894,60 @@ class StoryMonologueEngine:
         )
         lf_qa = self.qa.inspect_rendered_video(str(lf_out), ass_subtitle_path=str(lf_ass), expected_aspect="16:9", clip_key=script.story_id, style_profile="story_longform") if lf_out.exists() else {"verdict": "FAIL", "issues": ["render_missing"]}
 
-        # Step D: Render Vertical 9:16 Shorts Teasers (Part 1 & Part 2)
+        # Step D: Render Vertical 9:16 Shorts Teasers (Part 1 & Part 2) with closing CTA
         shorts_out: List[Dict[str, Any]] = []
         shorts_max_sec = float(self.tuner.load_profile().get("shorts_part_max_sec") or 56.0)
+        cta_wav = work_dir / "short_outro_cta.wav"
+        cta_spoken = "Want to hear how it ends? Watch the full story in the long-form video on my channel."
+        cta_dur = 0.0
         if make_shorts_parts and len(chapter_ranges) >= 2:
+            try:
+                from src.voice.chatterbox_service import ChatterboxAdaptiveNarrator
+                ChatterboxAdaptiveNarrator().synthesize(
+                    text=cta_spoken,
+                    output_wav=str(cta_wav),
+                    topic="outro call to action",
+                    category="general_creator",
+                    timeout_sec=180,
+                )
+                cta_dur = _ffprobe_duration(cta_wav)
+            except Exception as cta_err:
+                logger.warning(f"[StoryMonologue] Spoken CTA skipped ({cta_err}); keeping on-screen CTA banner.")
+                cta_dur = 0.0
+
             part_specs = [
-                (1, chapter_ranges[0][0], min(chapter_ranges[0][1], chapter_ranges[0][0] + shorts_max_sec), script.part1_hook or "PART 1 • FULL STORY ON CHANNEL"),
-                (2, chapter_ranges[1][0], min(chapter_ranges[1][1], chapter_ranges[1][0] + shorts_max_sec), script.part2_hook or "PART 2 • WATCH FULL STORY"),
+                (1, chapter_ranges[0][0], min(chapter_ranges[0][1], chapter_ranges[0][0] + max(15.0, shorts_max_sec - cta_dur - 0.5)), script.part1_hook or "PART 1 • FULL STORY ON CHANNEL"),
+                (2, chapter_ranges[1][0], min(chapter_ranges[1][1], chapter_ranges[1][0] + max(15.0, shorts_max_sec - cta_dur - 0.5)), script.part2_hook or "PART 2 • WATCH FULL STORY"),
             ]
             for part_num, p_start, p_end, banner in part_specs:
-                p_dur = max(12.0, p_end - p_start)
+                seg_dur = max(12.0, p_end - p_start)
+                part_wav = work_dir / f"short_part{part_num}_audio.wav"
+                if cta_dur > 0.5 and cta_wav.exists():
+                    seg_wav = work_dir / f"short_part{part_num}_seg.wav"
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-ss", str(round(p_start, 2)), "-t", str(round(seg_dur, 2)), "-i", str(master_wav), "-ar", "44100", "-ac", "2", str(seg_wav)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                    )
+                    cta_44k = work_dir / "short_outro_cta_44k.wav"
+                    if not cta_44k.exists():
+                        subprocess.run(
+                            ["ffmpeg", "-y", "-i", str(cta_wav), "-ar", "44100", "-ac", "2", str(cta_44k)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+                        )
+                    p_txt = work_dir / f"short_part{part_num}_concat.txt"
+                    p_txt.write_text(f"file '{seg_wav.resolve().as_posix()}'\nfile '{cta_44k.resolve().as_posix()}'\n", encoding="utf-8")
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(p_txt), "-c:a", "pcm_s16le", str(part_wav)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                    )
+                    p_dur = seg_dur + cta_dur
+                else:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-ss", str(round(p_start, 2)), "-t", str(round(seg_dur, 2)), "-i", str(master_wav), "-ar", "44100", "-ac", "2", str(part_wav)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                    )
+                    p_dur = seg_dur
+
                 sh_ass = work_dir / f"short_part{part_num}.ass"
                 self._write_ass_captions(
                     sh_ass,
@@ -873,9 +958,11 @@ class StoryMonologueEngine:
                     words_per_group=3,
                     margin_v=360,
                     top_banner=f"{banner}  |  FULL ON CHANNEL",
-                    banner_duration=p_dur,
+                    banner_duration=max(4.0, p_dur - 4.2),
                     window_start=p_start,
                     window_end=p_end,
+                    outro_cta="FULL STORY ON MY CHANNEL ->",
+                    outro_cta_duration=max(3.8, cta_dur + 0.5),
                 )
                 sh_out = self.output_dir / f"story_part{part_num}_{script.story_id}.mp4"
                 sh_ass_esc = sh_ass.resolve().as_posix().replace(":", "\\:")
@@ -884,7 +971,7 @@ class StoryMonologueEngine:
                     [
                         "ffmpeg", "-y",
                         "-stream_loop", "-1", "-ss", str(gp_offset), "-i", str(gp_file),
-                        "-ss", str(round(p_start, 2)), "-t", str(round(p_dur, 2)), "-i", str(master_wav),
+                        "-i", str(part_wav),
                         "-t", str(round(p_dur, 2)),
                         "-vf", f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.18:t=fill,ass='{sh_ass_esc}'",
                         "-af", "alimiter=limit=0.84:attack=5:release=50",
@@ -904,6 +991,7 @@ class StoryMonologueEngine:
                     "duration_sec": round(_ffprobe_duration(sh_out), 2) if sh_out.exists() else 0.0,
                     "size_mb": round(sh_out.stat().st_size / (1024 * 1024), 2) if sh_out.exists() else 0.0,
                     "banner": banner,
+                    "outro_cta": cta_spoken,
                     "qa_verdict": sh_qa.get("verdict"),
                 })
 
@@ -935,6 +1023,10 @@ class StoryMonologueEngine:
                 "qa_issues": lf_qa.get("issues", []),
             },
             "shorts_parts": shorts_out,
+            "staggered_publish_schedule": self.build_staggered_schedule(
+                stagger_hours=stagger_hours,
+                shorts_count=len(shorts_out),
+            ),
             "elapsed_sec": round(time.time() - t0, 1),
         }
 
