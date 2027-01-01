@@ -372,6 +372,38 @@ class SkillBrain:
                 timeout_sec=45.0,
             )
         )
+        self.register(
+            SkillDefinition(
+                name="run_story_monologue_batch",
+                description="Generate a weekly ~5-min gameplay story monologue (approved cloned Chatterbox voice, VLM-verified muted gameplay, Part 1/2 Shorts with outro CTA, staggered 3h schedule).",
+                input_schema={"style": "str", "target_minutes": "float"},
+                output_schema={"story_id": "str", "longform": "dict"},
+                handler=self._handle_story_monologue_batch,
+                permission_level=PermissionLevel.AUTONOMOUS,
+                timeout_sec=900.0,
+            )
+        )
+
+    @staticmethod
+    def _handle_story_monologue_batch(payload: Dict[str, Any]) -> Dict[str, Any]:
+        from src.intelligence.story_monologue import StoryMonologueEngine
+        from src.intelligence.story_tuner import StoryResponseTuner
+        tuner = StoryResponseTuner()
+        profile = tuner.observe_and_tune()
+        weights = profile.get("preferred_style_weights") or {"spicy_story": 1.0}
+        default_style = max(weights.items(), key=lambda kv: float(kv[1]))[0]
+        # Never pick verified_news_story unless >=2 independent sources/domains pass the anti-fake-news gate
+        if default_style == "verified_news_story" and not tuner.get_verified_news_seed():
+            default_style = "spicy_story"
+        style = str((payload or {}).get("style") or default_style)
+        target_minutes = float((payload or {}).get("target_minutes") or 5.0)
+        return StoryMonologueEngine().produce_story_package(
+            style=style,
+            target_minutes=target_minutes,
+            use_reddit=(style == "spicy_story"),
+            make_shorts_parts=True,
+            stagger_hours=3.0,
+        )
 
     @staticmethod
     def _handle_research_longform() -> Dict[str, Any]:

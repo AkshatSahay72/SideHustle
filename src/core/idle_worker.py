@@ -148,6 +148,15 @@ class CoreIdleWorker:
                 resource_tier="light",
             )
             self.ts.enqueue(
+                workspace_id="youtube_sidehustle",
+                skill_name="run_story_monologue_batch",
+                payload={"target_minutes": 5.0},
+                priority=3,
+                dedup_key=f"story_monologue_{week_key}",
+                task_type="longform_story_production",
+                resource_tier="heavy",
+            )
+            self.ts.enqueue(
                 workspace_id="core_development",
                 skill_name="run_core_improvement_cycle",
                 payload={"target_component": "core_scheduler"},
