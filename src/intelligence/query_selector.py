@@ -627,11 +627,11 @@ class AdaptiveQuerySelector:
                 neg_signals.append(f"quality_lesson:{cat}(-{penalty:.1f})")
                 lesson_ids.append(nid)
 
-        # 3. Verified urgent news boost (modest so regular entertainment/story clips remain primary)
+        # 3. Verified urgent news boost (experimental bonus track; never replaces default clips)
         if is_urgent_news:
             bucket = "urgent_news"
             score += 6.0
-            pos_signals.append("verified_urgent_news(+6.0)")
+            pos_signals.append("verified_urgent_news_experimental(+6.0)")
 
         final_score = round(max(1.0, min(100.0, score)), 2)
         return {
@@ -639,6 +639,8 @@ class AdaptiveQuerySelector:
             "adjusted_query": query,
             "selection_score": final_score,
             "bucket": bucket,
+            "content_tier": "default" if bucket == "proven" else "experimental",
+            "replaces_default_clips": False if bucket == "urgent_news" else True,
             "evidence_tier": ev_tier,
             "matched_samples": n_match,
             "positive_signals": pos_signals,
