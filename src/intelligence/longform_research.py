@@ -12,6 +12,7 @@ Builds traceable research dossiers inside existing `logs/growth_intelligence.db`
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import sqlite3
@@ -35,6 +36,11 @@ SOURCE_TIER_WEIGHT = {
     "trend_feed": 0.55,
     "community_discussion": 0.40,
 }
+
+
+def _clean_text(text: str) -> str:
+    s = html.unescape(re.sub(r"<[^>]+>", " ", str(text or "")))
+    return re.sub(r"\s+", " ", s.replace("\xa0", " ")).strip()
 
 
 def _tokenize(text: str) -> set[str]:
@@ -242,8 +248,8 @@ class LongFormResearchAgent:
             ver_status = "corroborated" if len(distinct_source_names) >= 2 and weight >= 0.75 else "single_source_unconfirmed"
             claims.append({
                 "claim_id": f"clm_{idx}",
-                "claim": str(src.get("summary") or src.get("title") or "")[:260],
-                "source": str(src.get("source_name") or ""),
+                "claim": _clean_text(src.get("summary") or src.get("title") or "")[:260],
+                "source": _clean_text(src.get("source_name") or ""),
                 "source_url": str(src.get("url") or ""),
                 "source_tier": tier,
                 "published_at": str(src.get("published_at") or ""),

@@ -8,6 +8,7 @@ keeping raw observations strictly separate from calculated scores.
 """
 
 import hashlib
+import html
 import json
 import re
 import sqlite3
@@ -289,9 +290,10 @@ class TrendIntelligenceAgent:
                 root = ET.fromstring(xml_data)
                 items = root.findall(".//item")[:max_items_per_feed]
                 for idx, item in enumerate(items):
-                    title = (item.findtext("title") or "").strip()
+                    title = html.unescape((item.findtext("title") or "").strip()).replace("\xa0", " ")
                     link = (item.findtext("link") or "").strip()
-                    desc = re.sub(r"<[^>]+>", "", (item.findtext("description") or "")).strip()[:240]
+                    desc = html.unescape(re.sub(r"<[^>]+>", "", (item.findtext("description") or ""))).replace("\xa0", " ")
+                    desc = re.sub(r"\s+", " ", desc).strip()[:240]
                     if not title:
                         continue
                     self.ingest_observation(
@@ -377,9 +379,10 @@ class TrendIntelligenceAgent:
                 root = ET.fromstring(xml_data)
                 items = root.findall(".//item")[:max_items_per_feed]
                 for idx, item in enumerate(items):
-                    title = (item.findtext("title") or "").strip()
+                    title = html.unescape((item.findtext("title") or "").strip()).replace("\xa0", " ")
                     link = (item.findtext("link") or "").strip()
-                    desc = re.sub(r"<[^>]+>", "", (item.findtext("description") or "")).strip()[:240]
+                    desc = html.unescape(re.sub(r"<[^>]+>", "", (item.findtext("description") or ""))).replace("\xa0", " ")
+                    desc = re.sub(r"\s+", " ", desc).strip()[:240]
                     if not title:
                         continue
                     tr = self.ingest_observation(
