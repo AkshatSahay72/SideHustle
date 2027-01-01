@@ -44,56 +44,88 @@ EMPHASIS_WORDS = (
 
 
 def compute_beat_pause(chunk: str, base_pause: float) -> float:
-    """Computes a natural storyteller breath pause after a sentence/beat."""
+    """Punctuation-aware natural storyteller pause (distinct timing per punctuation type)."""
     c = (chunk or "").strip()
     low = c.lower()
-    mult = 1.0
-    if c.endswith("?"):
-        mult = 1.45
-    elif c.endswith("...") or "..." in c[-6:] or "—" in c:
-        mult = 1.40
+    wc = len(c.split())
+    if c.endswith("...") or "…" in c[-3:] or c.endswith("—"):
+        sec = max(0.68, base_pause * 1.45)
+    elif c.endswith("?"):
+        sec = max(0.62, base_pause * 1.32)
     elif c.endswith("!"):
-        mult = 1.25
-    elif len(c.split()) <= 7:
-        mult = 1.30
-    if any(w in low for w in ("until", "twist", "truth", "suddenly", "never", "nobody", "secret", "realized")):
-        mult = max(mult, 1.35)
-    return round(min(1.15, max(0.22, base_pause * mult)), 3)
+        sec = max(0.50, base_pause * 1.08)
+    elif c.endswith((",", ";", ":")):
+        sec = 0.19
+    elif wc <= 6:
+        sec = 0.56
+    elif any(w in low for w in ("until", "twist", "truth", "suddenly", "realized", "never", "nobody", "secret")):
+        sec = max(0.58, base_pause * 1.22)
+    else:
+        # Regular full stop: scale gently with sentence length (longer sentence -> slightly longer breath)
+        sec = min(0.48, max(0.32, 0.30 + min(0.16, wc * 0.008)))
+    # Subtle deterministic variation so pauses never sound robotic or constant
+    jitter = ((sum(ord(ch) for ch in c[-6:]) % 9) - 4) * 0.012
+    return round(min(0.95, max(0.14, sec + jitter)), 3)
 
 
-def compute_chunk_emphasis(chunk: str, base_exag: float, base_cfg: float) -> tuple[float, float]:
-    """Dynamically raises expressiveness on hooks, questions, short punchlines, and twist beats."""
+def compute_chunk_emphasis(chunk: str, base_exag: float, base_cfg: float) -> tuple[float, float, float]:
+    """
+    Returns (exaggeration, cfg_weight, gain_db) creating natural contrast:
+    ordinary setup lines stay grounded while hooks, questions, punchlines & twist lines lift.
+    """
     c = (chunk or "").strip()
     low = c.lower()
-    exag = base_exag
-    cfg = base_cfg
+    wc = len(c.split())
+    is_highlight = False
+    exag = max(0.42, base_exag - 0.06)  # Calm baseline so highlights genuinely stand out
+    cfg = min(0.60, base_cfg + 0.04)
+    gain_db = 0.0
+
     if c.endswith("?") or c.endswith("!"):
-        exag += 0.12
-        cfg -= 0.05
+        exag += 0.18
+        cfg -= 0.08
+        gain_db += 1.0
+        is_highlight = True
     if any(w in low for w in EMPHASIS_WORDS):
+        exag += 0.14
+        cfg -= 0.06
+        gain_db += 0.8
+        is_highlight = True
+    if wc <= 6:
         exag += 0.10
-        cfg -= 0.04
-    if len(c.split()) <= 7:
-        exag += 0.08
-    exag = round(min(0.85, max(0.35, exag)), 3)
-    cfg = round(min(0.75, max(0.28, cfg)), 3)
-    return exag, cfg
+        gain_db += 0.6
+        is_highlight = True
+    if not is_highlight and wc >= 16:
+        # Longer narrative setup: keep conversational and steady
+        cfg = min(0.62, cfg + 0.03)
+
+    exag = round(min(0.86, max(0.38, exag)), 3)
+    cfg = round(min(0.72, max(0.28, cfg)), 3)
+    gain_db = round(min(2.0, max(-0.5, gain_db)), 2)
+    return exag, cfg, gain_db
 
 
-def split_chunks(text: str, max_chars: int = 150):
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", text.strip()) if s.strip()]
-    chunks = []
-    cur = ""
-    for s in sentences:
-        # Keep short punchy lines standalone so they get their own pause & emphasis!
-        if cur and (len(cur) + 1 + len(s) > max_chars or len(s.split()) <= 7 or cur.endswith(("?", "!", "..."))):
-            chunks.append(cur)
-            cur = s
+def split_chunks(text: str, max_chars: int = 135):
+    """Splits text into natural spoken beats respecting sentences, ellipses, and clause breaks."""
+    # First split on sentence-ending punctuation and explicit ellipsis beats
+    raw_beats = [s.strip() for s in re.split(r"(?<=[.!?।])\s+|(?<=\.\.\.)\s+", text.strip()) if s.strip()]
+    beats = []
+    for rb in raw_beats:
+        # Split long sentences (>115 chars) at a natural comma/semicolon/dash pause
+        if len(rb) > 115 and any(p in rb for p in (", ", "; ", " — ", " - ")):
+            sub = [p.strip() for p in re.split(r"(?<=[,;])\s+|\s+[—-]\s+", rb) if p.strip()]
+            buf = ""
+            for p in sub:
+                if buf and len(buf) + 1 + len(p) > 95:
+                    beats.append(buf)
+                    buf = p
+                else:
+                    buf = f"{buf} {p}".strip() if buf else p
+            if buf:
+                beats.append(buf)
         else:
-            cur = f"{cur} {s}".strip() if cur else s
-    if cur:
-        chunks.append(cur)
-    return chunks or [text.strip()]
+            beats.append(rb)
+    return beats or [text.strip()]
 
 
 def main():
@@ -159,7 +191,7 @@ def main():
     rng = np.random.default_rng(7)
     t1 = time.time()
     for idx, chunk in enumerate(chunks):
-        c_exag, c_cfg = compute_chunk_emphasis(chunk, exaggeration, cfg_weight)
+        c_exag, c_cfg, c_gain_db = compute_chunk_emphasis(chunk, exaggeration, cfg_weight)
         if use_english_dedicated:
             wav = model.generate(
                 chunk,
@@ -181,16 +213,19 @@ def main():
             )
         arr = wav.squeeze().detach().cpu().numpy().astype(np.float32)
         if len(arr) > 0:
-            fade_n = min(int(sr * 0.018), len(arr) // 4)
+            # Subtle dynamic lift on highlighted beats so key words naturally stand out
+            if abs(c_gain_db) > 0.05:
+                arr *= float(10.0 ** (c_gain_db / 20.0))
+            fade_n = min(int(sr * 0.024), len(arr) // 4)
             if fade_n > 1:
-                arr[:fade_n] *= np.linspace(0.0, 1.0, fade_n, dtype=np.float32)
-                arr[-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)
+                arr[:fade_n] *= (0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
+                arr[-fade_n:] *= (0.5 + 0.5 * np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
             audio_parts.append(arr)
             if idx < len(chunks) - 1:
-                # Dynamic storyteller breath pause with subtle -58 dBFS mic room tone
+                # Pure clean silence (zero white-noise hiss/spray!) with punctuation-aware duration
                 beat_pause = compute_beat_pause(chunk, pause_sec)
                 pause_n = int(sr * beat_pause)
-                audio_parts.append(rng.normal(0.0, 0.0012, pause_n).astype(np.float32))
+                audio_parts.append(np.zeros(pause_n, dtype=np.float32))
 
     # 180ms trailing silence pad prevents AAC/MP4 end truncation
     audio_parts.append(np.zeros(int(sr * 0.18), dtype=np.float32))
