@@ -606,65 +606,62 @@ class StoryMonologueEngine:
         return {"ok": False, "error": "No gameplay candidate passed visual verification.", "video_path": None, "attempts": attempts}
 
     # ------------------------------------------------------------------
-    # 4. Chunked Local TTS + Exact-Duration Synced Word Timestamps
+    # 4. Chunked Local TTS (User's Cloned Chatterbox Voice) + Timestamps
     # ------------------------------------------------------------------
     def _synthesize_chapters_with_timestamps(
         self,
         chapters: List[StoryChapter],
         work_dir: Path,
-        voice: str = "Natural",
+        voice: str = "chatterbox",
     ) -> Tuple[Path, List[Dict[str, Any]], List[Tuple[float, float]]]:
         """
-        Synthesizes each chapter locally via Kokoro-82M (`VoiceoverEngine`), measures
-        exact durations via `ffprobe`, concatenates into one master WAV, and returns:
-        (master_wav_path, word_timestamps, chapter_time_ranges).
+        Synthesizes each chapter locally using the user's approved cloned voice via
+        `ChatterboxAdaptiveNarrator` (`assets/voice_references/male_english_reference.wav`),
+        measures exact chapter durations via `ffprobe`, concatenates into one master WAV,
+        and returns: (master_wav_path, word_timestamps, chapter_time_ranges).
         """
-        v_engine = VoiceoverEngine()
-        kokoro = v_engine._load_model()
-        voice_spec = v_engine._resolve_voice(kokoro, voice)
+        from src.voice.chatterbox_service import ChatterboxAdaptiveNarrator
 
-        import soundfile as sf
-
+        narrator = ChatterboxAdaptiveNarrator()
         chunk_wavs: List[Path] = []
         word_timestamps: List[Dict[str, Any]] = []
         chapter_ranges: List[Tuple[float, float]] = []
         cursor = 0.0
-        pause_sec = 0.35
+        pause_sec = 0.40
 
-        tuner_profile = self.tuner.load_profile()
-        tuned_speed = float(tuner_profile.get("tts_speed") or 0.95)
         for ch in chapters:
             ch_start = cursor
-            # Split chapter into sentences for expressive pauses & zero VRAM spike
-            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", ch.narration.strip()) if s.strip()]
-            for s_idx, sent in enumerate(sentences):
-                wav_p = work_dir / f"ch{ch.index}_s{s_idx}.wav"
-                try:
-                    samples, sr = kokoro.create(sent, voice=voice_spec, speed=tuned_speed, lang="en-us")
-                    sf.write(str(wav_p), samples, sr)
-                    dur = _ffprobe_duration(wav_p)
-                    if dur <= 0.1:
-                        continue
-                    chunk_wavs.append(wav_p)
+            wav_p = work_dir / f"ch{ch.index}_cloned.wav"
+            logger.info(f"[StoryMonologue] Synthesizing Chapter {ch.index}/{len(chapters)} with user's cloned Chatterbox voice...")
+            res = narrator.synthesize(
+                text=ch.narration.strip(),
+                output_wav=str(wav_p),
+                topic=ch.heading,
+                category="emotional_story",
+                timeout_sec=420,
+            )
+            dur = _ffprobe_duration(wav_p)
+            if dur <= 0.2:
+                raise RuntimeError(f"Chatterbox produced empty audio for chapter {ch.index}: {res}")
+            chunk_wavs.append(wav_p)
 
-                    # Proportional word timings within exact synthesized sentence duration
-                    words = sent.split()
-                    if words:
-                        weights = [max(2, len(re.sub(r"[^a-zA-Z0-9]", "", w))) for w in words]
-                        tot_w = float(sum(weights))
-                        w_cur = cursor
-                        for w, wt in zip(words, weights):
-                            w_dur = dur * (wt / tot_w)
-                            word_timestamps.append({
-                                "word": w,
-                                "start": round(w_cur, 3),
-                                "end": round(w_cur + w_dur, 3),
-                            })
-                            w_cur += w_dur
-                    cursor += dur
-                except Exception as te:
-                    logger.warning(f"[StoryMonologue] Kokoro failed on ch{ch.index}_s{s_idx}: {te}")
+            # Accurate proportional word timestamps across exact synthesized chapter duration
+            words = ch.narration.strip().split()
+            if words:
+                weights = [max(2, len(re.sub(r"[^a-zA-Z0-9]", "", w))) for w in words]
+                tot_w = float(sum(weights))
+                w_cur = cursor
+                for w, wt in zip(words, weights):
+                    w_dur = dur * (wt / tot_w)
+                    word_timestamps.append({
+                        "word": w,
+                        "start": round(w_cur, 3),
+                        "end": round(w_cur + w_dur, 3),
+                    })
+                    w_cur += w_dur
+            cursor += dur
             chapter_ranges.append((round(ch_start, 2), round(cursor, 2)))
+
             # Short breath pause between chapters
             cursor += pause_sec
             sil_p = work_dir / f"ch{ch.index}_pause.wav"
@@ -676,7 +673,7 @@ class StoryMonologueEngine:
                 chunk_wavs.append(sil_p)
 
         if not chunk_wavs:
-            raise RuntimeError("No voiceover audio chunks were synthesized.")
+            raise RuntimeError("No Chatterbox voiceover audio chunks were synthesized.")
 
         concat_txt = work_dir / "voice_concat.txt"
         concat_txt.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in chunk_wavs), encoding="utf-8")
