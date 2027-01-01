@@ -36,7 +36,7 @@ from src.subtitles.generator import SubtitleGenerator, format_ass_time
 from src.utils.config import LOGS_DIR, OUTPUT_DIR, TEMP_DIR
 from src.utils.llm_client import generate_llm_response, strip_json_fences
 from src.utils.logger import logger
-from src.voice.voiceover import VoiceoverEngine
+from src.voice.chatterbox_service import SPOKEN_WRITING_RULES, strip_pause_markers
 
 STORY_LOG_PATH = LOGS_DIR / "story_monologues.json"
 
@@ -403,11 +403,12 @@ class StoryMonologueEngine:
         prompt = (
             f"You are a viral YouTube storytelling scriptwriter.\n"
             f"{style_guidance}\n"
+            f"{SPOKEN_WRITING_RULES}\n"
             f"{tuning_directives}\n"
             f"{seed_block}\n"
             f"Target total narration length: ~{target_words} words (around {target_minutes:.0f} minutes spoken).\n"
             f"Split the story into EXACTLY 5 chapters so Chapters 1 and 2 can each work as cliffhanger vertical Shorts (Part 1 & Part 2).\n"
-            f"Write strictly natural spoken English prose (no stage directions, no brackets, no emojis, no markdown, no &nbsp;).\n\n"
+            f"Write strictly natural spoken English (no stage directions, no brackets, no emojis, no markdown, no &nbsp;).\n\n"
             f"Return ONLY valid JSON matching this schema:\n"
             f'{{\n'
             f'  "title": "Compelling clickable story title",\n'
@@ -415,7 +416,7 @@ class StoryMonologueEngine:
             f'  "part1_hook": "PART 1 • SHORT 4-6 WORD TEASER",\n'
             f'  "part2_hook": "PART 2 • SHORT 4-6 WORD TEASER",\n'
             f'  "chapters": [\n'
-            f'    {{"heading": "Chapter title", "narration": "130-160 words of vivid natural spoken narration"}}\n'
+            f'    {{"heading": "Chapter title", "narration": "Each sentence on its own line separated by \\n, ending with | 0.2, | 0.4, or | 0.8 pause guidance"}}\n'
             f'  ]\n'
             f'}}'
         )
@@ -432,11 +433,13 @@ class StoryMonologueEngine:
             chapters_raw = data.get("chapters") or []
             chapters: List[StoryChapter] = []
             for idx, ch in enumerate(chapters_raw[:5], start=1):
-                nar = _clean_text(ch.get("narration") or "")
-                if len(nar.split()) >= 40 and _is_safe_story_text(nar):
+                raw_nar = html.unescape(re.sub(r"<[^>]+>", " ", str(ch.get("narration") or ""))).replace("\xa0", " ").replace("\r", "")
+                nar = "\n".join(re.sub(r"[ \t]+", " ", ln).strip() for ln in raw_nar.splitlines() if ln.strip())
+                plain_nar = strip_pause_markers(nar)
+                if len(plain_nar.split()) >= 40 and _is_safe_story_text(plain_nar):
                     chapters.append(StoryChapter(idx, _clean_text(ch.get("heading") or f"Part {idx}"), nar))
 
-            full_check = " ".join(c.narration for c in chapters)
+            full_check = " ".join(strip_pause_markers(c.narration) for c in chapters)
             if len(chapters) >= 4 and len(full_check.split()) >= 320 and _is_safe_story_text(full_check):
                 sid = f"st_{uuid.uuid4().hex[:8]}"
                 src_type = (
@@ -645,8 +648,8 @@ class StoryMonologueEngine:
                 raise RuntimeError(f"Chatterbox produced empty audio for chapter {ch.index}: {res}")
             chunk_wavs.append(wav_p)
 
-            # Accurate proportional word timestamps across exact synthesized chapter duration
-            words = ch.narration.strip().split()
+            # Accurate proportional word timestamps across exact synthesized chapter duration (strip `| pause` markers!)
+            words = strip_pause_markers(ch.narration).split()
             if words:
                 weights = [max(2, len(re.sub(r"[^a-zA-Z0-9]", "", w))) for w in words]
                 tot_w = float(sum(weights))

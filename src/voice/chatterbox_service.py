@@ -28,6 +28,24 @@ from src.utils.logger import logger
 
 WORKER_SCRIPT = Path(__file__).resolve().parent / "chatterbox_worker.py"
 
+SPOKEN_WRITING_RULES = (
+    "NATURAL SPOKEN VOICE RULES (use as flexible guidance, keep natural flow):\n"
+    "- Keep my meaning and my way of speaking. Don't add new points.\n"
+    "- Use short sentences, one idea each, with varied length.\n"
+    "- Use contractions and everyday spoken words.\n"
+    "- Use commas for short pauses and full stops for longer ones.\n"
+    "- To stress a word, move it to the end of its sentence or give it its own short sentence.\n"
+    "- Write numbers, symbols, and abbreviations as they are spoken.\n"
+    "- Put each sentence on its own line, followed by | and the pause after it in seconds: "
+    "0.2 within a thought, 0.4 between sentences, 0.8 before a new topic or key point."
+)
+
+
+def strip_pause_markers(text: str) -> str:
+    """Removes inline `| 0.4` pause tags so subtitles and displays stay clean."""
+    cleaned_lines = [re.sub(r"\s*\|\s*[0-9]+(?:\.[0-9]+)?\s*$", "", ln).strip() for ln in (text or "").splitlines()]
+    return re.sub(r"\s+", " ", " ".join(ln for ln in cleaned_lines if ln)).strip()
+
 HINGLISH_MARKERS = {
     "kya", "hai", "hain", "nahi", "bhai", "yaar", "lekin", "kyunki", "aur",
     "dekho", "samjho", "karo", "kaise", "matlab", "bahut", "sabse", "abhi",

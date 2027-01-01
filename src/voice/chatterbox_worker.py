@@ -15,10 +15,13 @@ from pathlib import Path
 
 
 def normalize_for_tts(text: str, language_id: str) -> str:
-    """Normalizes common acronyms/abbreviations for clean TTS pronunciation without changing meaning."""
+    """Normalizes symbols, abbreviations, and numbers as spoken without changing meaning."""
     if language_id != "en":
         return text
     replacements = [
+        (r"%", " percent"),
+        (r"&", " and "),
+        (r"\$([0-9]+(?:\.[0-9]+)?)", r"\1 dollars"),
         (r"\bAI\b", "A.I."),
         (r"\bAPI\b", "A.P.I."),
         (r"\bGPU\b", "G.P.U."),
@@ -26,12 +29,15 @@ def normalize_for_tts(text: str, language_id: str) -> str:
         (r"\bCEO\b", "C.E.O."),
         (r"\bUSA\b", "U.S.A."),
         (r"\bGTA\b", "G.T.A."),
+        (r"\bPM\b", "P.M."),
+        (r"\bAM\b", "A.M."),
         (r"\bVRAM\b", "V-RAM"),
         (r"\bvs\.?\b", "versus"),
     ]
     out = text
     for pat, rep in replacements:
         out = re.sub(pat, rep, out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
     return out
 
 
@@ -103,6 +109,37 @@ def compute_chunk_emphasis(chunk: str, base_exag: float, base_cfg: float) -> tup
     cfg = round(min(0.72, max(0.28, cfg)), 3)
     gain_db = round(min(2.0, max(-0.5, gain_db)), 2)
     return exag, cfg, gain_db
+
+
+def parse_script_beats(text: str, max_chars: int = 135) -> list[tuple[str, float | None]]:
+    """
+    Parses natural spoken scripts into `(sentence_text, explicit_pause_sec_or_None)`.
+    Supports optional inline pause markers on their own lines:
+      At midnight, my phone stayed quiet. | 0.4
+      Not a single text. | 0.2
+      Until the intercom buzzed twice. | 0.8
+    Falls back cleanly to punctuation-aware beat splitting when no `|` markers exist.
+    """
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    has_pipe = any(re.search(r"\|\s*[0-9]+(?:\.[0-9]+)?\s*$", ln) for ln in lines)
+    if has_pipe:
+        out: list[tuple[str, float | None]] = []
+        for ln in lines:
+            m = re.match(r"^(.*?)\s*\|\s*([0-9]+(?:\.[0-9]+)?)\s*$", ln)
+            if m:
+                sent = m.group(1).strip()
+                pause_val = round(min(1.50, max(0.10, float(m.group(2)))), 3)
+                if sent:
+                    out.append((sent, pause_val))
+            else:
+                # Strip stray trailing pipe if malformed
+                clean_ln = re.sub(r"\|\s*$", "", ln).strip()
+                if clean_ln:
+                    out.append((clean_ln, None))
+        if out:
+            return out
+
+    return [(b, None) for b in split_chunks(text, max_chars=max_chars)]
 
 
 def split_chunks(text: str, max_chars: int = 135):
@@ -184,13 +221,14 @@ def main():
     load_sec = time.time() - t0
 
     clean_text = normalize_for_tts(text, language_id)
-    chunks = split_chunks(clean_text, max_chars=int(payload.get("max_chunk_chars", 150)))
+    beats = parse_script_beats(clean_text, max_chars=int(payload.get("max_chunk_chars", 135)))
+    chunks = [b[0] for b in beats]
     audio_parts = []
     sr = int(getattr(model, "sr", 24000))
 
     rng = np.random.default_rng(7)
     t1 = time.time()
-    for idx, chunk in enumerate(chunks):
+    for idx, (chunk, explicit_pause) in enumerate(beats):
         c_exag, c_cfg, c_gain_db = compute_chunk_emphasis(chunk, exaggeration, cfg_weight)
         if use_english_dedicated:
             wav = model.generate(
@@ -221,9 +259,9 @@ def main():
                 arr[:fade_n] *= (0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
                 arr[-fade_n:] *= (0.5 + 0.5 * np.cos(np.linspace(0.0, np.pi, fade_n, dtype=np.float32)))
             audio_parts.append(arr)
-            if idx < len(chunks) - 1:
-                # Pure clean silence (zero white-noise hiss/spray!) with punctuation-aware duration
-                beat_pause = compute_beat_pause(chunk, pause_sec)
+            if idx < len(beats) - 1:
+                # Use explicit `| seconds` pause when provided, else punctuation-aware pause (zero spray noise)
+                beat_pause = explicit_pause if explicit_pause is not None else compute_beat_pause(chunk, pause_sec)
                 pause_n = int(sr * beat_pause)
                 audio_parts.append(np.zeros(pause_n, dtype=np.float32))
 
