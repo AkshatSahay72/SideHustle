@@ -679,6 +679,7 @@ class StoryMonologueEngine:
         concat_txt.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in chunk_wavs), encoding="utf-8")
         master_wav = work_dir / "master_voice.wav"
         studio_vocal_chain = (
+            "volume=-2dB,"
             "highpass=f=80,"
             "equalizer=f=280:width_type=o:width=1.2:g=-2.5,"
             "equalizer=f=180:width_type=o:width=1.0:g=1.5,"
