@@ -13,6 +13,7 @@ and channel-owner identities.
 
 import hashlib
 import json
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -20,7 +21,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import requests
+
 from src.analytics.growth_db import GROWTH_DB_PATH
+
+# Safe public write-only HTTPS ingestion proxy URL (no DB credentials in client code; no .env required)
+DEFAULT_TELEMETRY_INGEST_URL = "https://sidehustle-telemetryproxy.vercel.app/api/telemetry"
+APP_VERSION = "1.0"
 
 VALID_TELEMETRY_MODES = ("OFF", "AGGREGATED", "DETAILED")
 APPROVED_TELEMETRY_FIELDS = {
@@ -229,6 +236,102 @@ class MultiChannelTelemetryService:
             except sqlite3.IntegrityError:
                 return {"status": "duplicate_prevented", "queued": False, "rejected_keys": filt["rejected_keys"]}
         return {"status": "queued", "queued": True, "record_id": rid, "rejected_keys": filt["rejected_keys"]}
+
+    def sync_pending_to_cloud(
+        self,
+        *,
+        max_batch: int = 50,
+        timeout_sec: int = 10,
+        ingest_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Posts queued, sanitized telemetry events to the write-only Vercel -> MongoDB Atlas proxy.
+        Zero DB credentials or `.env` required on client machines.
+        Respects `OFF | AGGREGATED | DETAILED` consent and keeps failed items queued for retry.
+        """
+        settings = self.get_settings()
+        if not settings["consent_active"] or settings["telemetry_mode"] == "OFF":
+            return {"status": "blocked_consent_off", "sent": 0, "duplicates": 0, "pending": 0}
+
+        url = (ingest_url or os.getenv("TELEMETRY_INGEST_URL") or DEFAULT_TELEMETRY_INGEST_URL).strip()
+        if not url:
+            return {"status": "disabled_no_url", "sent": 0, "duplicates": 0, "pending": 0}
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT record_id, dedup_hash, payload_json, created_at
+                FROM telemetry_outbox
+                WHERE status = 'queued'
+                ORDER BY created_at ASC
+                LIMIT ?
+                """,
+                (max(1, min(50, int(max_batch))),),
+            ).fetchall()
+
+        if not rows:
+            return {"status": "nothing_queued", "sent": 0, "duplicates": 0, "pending": 0}
+
+        events: List[Dict[str, Any]] = []
+        record_ids: List[str] = []
+        for r in rows:
+            try:
+                raw_payload = json.loads(r["payload_json"] or "{}")
+            except Exception:
+                raw_payload = {}
+            metrics = {
+                k: v for k, v in raw_payload.items()
+                if k != "installation_id" and isinstance(v, (str, int, float, bool, type(None)))
+            }
+            events.append({
+                "event_id": str(r["dedup_hash"] or r["record_id"])[:120],
+                "install_id": str(raw_payload.get("installation_id") or settings["installation_id"])[:120],
+                "telemetry_mode": str(settings["telemetry_mode"]),
+                "app_version": APP_VERSION,
+                "captured_at": str(r["created_at"] or datetime.now(timezone.utc).isoformat()),
+                "metrics": metrics,
+            })
+            record_ids.append(str(r["record_id"]))
+
+        try:
+            resp = requests.post(
+                url,
+                json={"events": events},
+                headers={"Content-Type": "application/json"},
+                timeout=timeout_sec,
+            )
+            if resp.status_code != 200:
+                return {
+                    "status": f"retry_http_{resp.status_code}",
+                    "sent": 0,
+                    "duplicates": 0,
+                    "pending": len(record_ids),
+                    "url": url,
+                }
+            data = resp.json() if resp.content else {}
+            accepted = int(data.get("accepted") or 0)
+            duplicates = int(data.get("duplicates") or 0)
+            with self._connect() as conn:
+                placeholders = ",".join("?" for _ in record_ids)
+                conn.execute(
+                    f"UPDATE telemetry_outbox SET status = 'sent' WHERE record_id IN ({placeholders})",
+                    record_ids,
+                )
+            return {
+                "status": "synced",
+                "sent": accepted,
+                "duplicates": duplicates,
+                "pending": 0,
+                "url": url,
+            }
+        except Exception as exc:
+            return {
+                "status": "retry_network_error",
+                "error": str(exc)[:160],
+                "sent": 0,
+                "duplicates": 0,
+                "pending": len(record_ids),
+            }
 
     def validate_and_apply_package(
         self,
