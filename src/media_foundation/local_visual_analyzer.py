@@ -122,6 +122,10 @@ class LocalVisualAnalyzer:
             if r.status_code != 200:
                 return None
             models = [m.get("name", "") for m in r.json().get("models", [])]
+            # Prefer moondream first (verified fast & stable on RTX 3050 6GB; qwen2.5vl:3b hits token repeat errors)
+            for m in models:
+                if "moondream" in m.lower():
+                    return m
             for m in models:
                 ml = m.lower()
                 if any(h in ml for h in KNOWN_VLM_HINTS):
