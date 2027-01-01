@@ -39,9 +39,9 @@ DEFAULT_TUNING_PROFILE: Dict[str, Any] = {
     "evidence_tier": "cold_start",
     "observed_videos": 0,
     "preferred_style_weights": {
-        "spicy_story": 0.45,
-        "motivation": 0.30,
-        "verified_news_story": 0.25,
+        "spicy_story": 0.52,
+        "motivation": 0.36,
+        "verified_news_story": 0.12,
     },
     "target_words_per_min": 170,
     "tts_speed": 0.95,
@@ -288,7 +288,14 @@ class StoryResponseTuner:
                     factor = 0.75 + min(0.75, info["response_score"] / 80.0)
                     weights[st] = round(max(0.10, weights.get(st, 0.20) * factor), 3)
             tot = sum(weights.values()) or 1.0
-            profile["preferred_style_weights"] = {k: round(v / tot, 3) for k, v in weights.items()}
+            norm_w = {k: round(v / tot, 3) for k, v in weights.items()}
+            # Hard ceiling: news stories stay occasional (never more than 20% of story mix)
+            if norm_w.get("verified_news_story", 0.0) > 0.20:
+                excess = norm_w["verified_news_story"] - 0.20
+                norm_w["verified_news_story"] = 0.20
+                norm_w["spicy_story"] = round(norm_w.get("spicy_story", 0.5) + excess * 0.6, 3)
+                norm_w["motivation"] = round(norm_w.get("motivation", 0.3) + excess * 0.4, 3)
+            profile["preferred_style_weights"] = norm_w
 
             # Tune pacing from average retention across all observed story videos
             all_rets = [s["avg_retention_pct"] for s in style_stats.values() if s["avg_retention_pct"] > 0]

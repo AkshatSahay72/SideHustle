@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -627,11 +627,11 @@ class AdaptiveQuerySelector:
                 neg_signals.append(f"quality_lesson:{cat}(-{penalty:.1f})")
                 lesson_ids.append(nid)
 
-        # 3. Verified urgent news boost (capped so news never takes over the whole channel)
+        # 3. Verified urgent news boost (modest so regular entertainment/story clips remain primary)
         if is_urgent_news:
             bucket = "urgent_news"
-            score += 14.0
-            pos_signals.append("verified_urgent_news(+14.0)")
+            score += 6.0
+            pos_signals.append("verified_urgent_news(+6.0)")
 
         final_score = round(max(1.0, min(100.0, score)), 2)
         return {
@@ -690,8 +690,31 @@ class AdaptiveQuerySelector:
             scored.append(self.score_candidate_query(ql, base_score=50.0, state=st))
 
         urgent_scored: List[Dict[str, Any]] = []
-        if include_urgent_news:
-            for news in (st.get("verified_news") or [])[:2]:
+        # 48h cooldown so news is occasional (not forced every single day)
+        news_on_cooldown = False
+        if include_urgent_news and self.history_file.exists():
+            try:
+                hist = json.loads(self.history_file.read_text(encoding="utf-8"))
+                if isinstance(hist, list):
+                    cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
+                    for h in reversed(hist[-40:]):
+                        if str(h.get("bucket") or "") == "urgent_news":
+                            ts_s = str(h.get("timestamp") or "")
+                            if ts_s:
+                                try:
+                                    ts_dt = datetime.fromisoformat(ts_s.replace("Z", "+00:00"))
+                                    if ts_dt.tzinfo is None:
+                                        ts_dt = ts_dt.replace(tzinfo=timezone.utc)
+                                    if ts_dt >= cutoff:
+                                        news_on_cooldown = True
+                                        break
+                                except Exception:
+                                    pass
+            except Exception:
+                pass
+
+        if include_urgent_news and not news_on_cooldown:
+            for news in (st.get("verified_news") or [])[:1]:
                 nq = news["query"]
                 if nq.lower() in seen_q:
                     continue
@@ -699,7 +722,7 @@ class AdaptiveQuerySelector:
                 urgent_scored.append(
                     self.score_candidate_query(
                         nq,
-                        base_score=55.0,
+                        base_score=50.0,
                         is_urgent_news=True,
                         trend_id=news.get("trend_id", ""),
                         state=st,
@@ -709,9 +732,9 @@ class AdaptiveQuerySelector:
         proven = sorted([x for x in scored if x["bucket"] == "proven"], key=lambda x: x["selection_score"], reverse=True)
         experimental = sorted([x for x in scored if x["bucket"] == "experimental"], key=lambda x: x["selection_score"], reverse=True)
 
-        # Interleave: up to 1-2 urgent news, then maintain ~60% proven / ~40% experimental
+        # Interleave: keep regular clips primary (~60% proven / ~40% experimental); at most 1 occasional verified news slot
         selected: List[Dict[str, Any]] = []
-        selected.extend(urgent_scored[:2])
+        selected.extend(urgent_scored[:1])
 
         target_rem = max(0, limit - len(selected))
         target_exp = int(round(target_rem * self.explore_ratio))
