@@ -151,6 +151,7 @@ class ViralClassifier:
             fatal_greeting_penalty = 25
 
         # 6. Climax / Narrative Payoff Timing (Target 65-82% through clip)
+        diagnostics = []
         climax_bonus = 0
         exclamation_words = [
             (w.get("start", clip_start) - clip_start) / max(1.0, duration)
@@ -177,7 +178,6 @@ class ViralClassifier:
 
         classification = "VIRAL_MATCH" if composite_score >= 65 else ("BORDERLINE" if composite_score >= 50 else "NON_VIRAL_RISK")
 
-        diagnostics = []
         if wpm_score >= 85:
             diagnostics.append(f"Optimal pacing ({wpm} WPM matches viral retention zone)")
         elif wpm < 65:
