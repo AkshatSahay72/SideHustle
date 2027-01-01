@@ -449,6 +449,237 @@ class LocalVisualAnalyzer:
             "continuity_preserved": len(hashes) >= 2,
         }
 
+    def verify_video_matches_query(
+        self,
+        media_path: str,
+        *,
+        expected_kind: str = "gameplay",
+        query_text: str = "",
+        num_frames: int = 3,
+    ) -> Dict[str, Any]:
+        """
+        Visually verifies that a downloaded/found video actually matches what was searched for,
+        combining deterministic CPU checks (resolution, brightness, frame-to-frame motion)
+        with local Ollama VLM inspection (zero cloud vision calls).
+        """
+        p = Path(media_path)
+        if not p.exists() or p.stat().st_size < 10_000:
+            return {
+                "verified": False,
+                "confidence": 0.0,
+                "expected_kind": expected_kind,
+                "query_text": query_text,
+                "motion_score": 0.0,
+                "avg_brightness": 0.0,
+                "vlm_model": "",
+                "vlm_status": "file_missing",
+                "vlm_votes_yes": 0,
+                "frames_checked": 0,
+                "descriptions": [],
+                "reason": "Video file missing or too small.",
+            }
+
+        # Lightweight ffprobe for duration
+        dur = 0.0
+        try:
+            pr = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p.resolve())],
+                capture_output=True, text=True, timeout=10,
+            )
+            if pr.returncode == 0 and pr.stdout.strip():
+                dur = float(pr.stdout.strip())
+        except Exception:
+            pass
+        if dur <= 1.0:
+            return {
+                "verified": False,
+                "confidence": 0.0,
+                "expected_kind": expected_kind,
+                "query_text": query_text,
+                "motion_score": 0.0,
+                "avg_brightness": 0.0,
+                "vlm_model": "",
+                "vlm_status": "invalid_duration",
+                "vlm_votes_yes": 0,
+                "frames_checked": 0,
+                "descriptions": [],
+                "reason": f"Invalid video duration ({dur:.2f}s).",
+            }
+
+        fracs = [0.20, 0.50, 0.80] if num_frames >= 3 else [0.30, 0.70]
+        sample_times = [round(max(0.5, min(dur - 0.5, dur * f)), 1) for f in fracs[:max(1, num_frames)]]
+        vlm_model = self.detect_local_vlm()
+
+        if expected_kind.lower() == "gameplay":
+            vlm_prompt = (
+                "Look at this video frame. Is this showing video game gameplay "
+                "(like Minecraft, parkour, racing, GTA, Subway Surfers, FPS, or 3D/2D game graphics)? "
+                "Answer starting with YES or NO, then write one short sentence describing what is visible."
+            )
+            positive_hints = ("game", "gameplay", "minecraft", "block", "parkour", "racing", "car", "road", "character", "screen", "player", "fps", "3d", "world", "platform", "city", "sky", "run", "jump")
+            negative_hints = ("webcam only", "podcast studio", "talking head", "text slide", "whiteboard", "black screen", "logo only")
+        else:
+            q_label = (query_text or expected_kind).strip()[:80]
+            vlm_prompt = (
+                f"Look at this video frame. Does it visually match '{q_label}'? "
+                "Answer starting with YES or NO, then write one short sentence describing what is visible."
+            )
+            positive_hints = tuple(w.lower() for w in re.findall(r"[a-zA-Z]{4,}", q_label)[:8])
+            negative_hints = ("black screen", "blank screen", "error message")
+
+        prev_arr: Optional[np.ndarray] = None
+        motion_deltas: List[float] = []
+        brightness_vals: List[float] = []
+        descriptions: List[str] = []
+        vlm_votes_yes = 0
+        vlm_votes_no = 0
+        frames_checked = 0
+
+        for idx, t_sec in enumerate(sample_times):
+            fp = TEMP_DIR / f"vfy_{int(time.time()*1000)}_{idx}.jpg"
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-ss", str(t_sec), "-i", str(p.resolve()), "-vframes", "1", "-q:v", "5", str(fp)],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
+                )
+                if not fp.exists():
+                    continue
+                frames_checked += 1
+                with Image.open(fp) as im:
+                    gray_small = im.convert("L").resize((64, 36), Image.Resampling.BILINEAR)
+                    arr = np.asarray(gray_small, dtype=np.float32)
+                    brightness_vals.append(float(np.mean(arr)))
+                    if prev_arr is not None:
+                        motion_deltas.append(float(np.mean(np.abs(arr - prev_arr))))
+                    prev_arr = arr
+
+                if vlm_model:
+                    try:
+                        img_b64 = base64.b64encode(fp.read_bytes()).decode("ascii")
+                        resp = requests.post(
+                            f"{self.ollama_url}/api/generate",
+                            json={
+                                "model": vlm_model,
+                                "prompt": vlm_prompt,
+                                "images": [img_b64],
+                                "stream": False,
+                                "options": {"num_predict": 48, "temperature": 0.1},
+                            },
+                            timeout=45,
+                        )
+                        if resp.status_code == 200:
+                            raw_txt = str(resp.json().get("response") or "")
+                            cleaned = self._sanitize_vlm_text(raw_txt)
+                            if cleaned:
+                                descriptions.append(cleaned[:140])
+                                low = cleaned.lower()
+                                if low.startswith("yes") or any(h in low for h in positive_hints):
+                                    if not any(neg in low for neg in negative_hints):
+                                        vlm_votes_yes += 1
+                                    else:
+                                        vlm_votes_no += 1
+                                elif low.startswith("no") or any(neg in low for neg in negative_hints):
+                                    vlm_votes_no += 1
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            finally:
+                if fp.exists():
+                    fp.unlink(missing_ok=True)
+
+        avg_brightness = round(sum(brightness_vals) / max(1, len(brightness_vals)), 1) if brightness_vals else 0.0
+        motion_score = round(sum(motion_deltas) / max(1, len(motion_deltas)), 2) if motion_deltas else 0.0
+
+        # Deterministic rejection for black/dead/static clips
+        if frames_checked == 0:
+            return {
+                "verified": False,
+                "confidence": 0.0,
+                "expected_kind": expected_kind,
+                "query_text": query_text,
+                "motion_score": motion_score,
+                "avg_brightness": avg_brightness,
+                "vlm_model": vlm_model or "",
+                "vlm_status": "frame_extract_failed",
+                "vlm_votes_yes": 0,
+                "frames_checked": 0,
+                "descriptions": [],
+                "reason": "Could not extract verification frames.",
+            }
+        if avg_brightness < 12.0:
+            return {
+                "verified": False,
+                "confidence": 0.05,
+                "expected_kind": expected_kind,
+                "query_text": query_text,
+                "motion_score": motion_score,
+                "avg_brightness": avg_brightness,
+                "vlm_model": vlm_model or "",
+                "vlm_status": "rejected_dark_screen",
+                "vlm_votes_yes": vlm_votes_yes,
+                "frames_checked": frames_checked,
+                "descriptions": descriptions,
+                "reason": f"Rejected: frame too dark (brightness={avg_brightness}).",
+            }
+        if expected_kind.lower() == "gameplay" and len(motion_deltas) >= 1 and motion_score < 2.5:
+            return {
+                "verified": False,
+                "confidence": 0.15,
+                "expected_kind": expected_kind,
+                "query_text": query_text,
+                "motion_score": motion_score,
+                "avg_brightness": avg_brightness,
+                "vlm_model": vlm_model or "",
+                "vlm_status": "rejected_static_frames",
+                "vlm_votes_yes": vlm_votes_yes,
+                "frames_checked": frames_checked,
+                "descriptions": descriptions,
+                "reason": f"Rejected: video appears static (motion_score={motion_score}).",
+            }
+
+        # Decide verdict combining VLM (when available & >=2 clean votes) + motion sanity
+        total_vlm_votes = vlm_votes_yes + vlm_votes_no
+        if vlm_model and total_vlm_votes >= 2:
+            ratio = vlm_votes_yes / total_vlm_votes
+            verified = vlm_votes_yes >= 1 and ratio >= 0.5
+            confidence = round(min(0.95, 0.45 + 0.35 * ratio + (0.15 if motion_score >= 8.0 else 0.05)), 2)
+            vlm_status = "vlm_verified" if verified else "vlm_rejected"
+            reason = (
+                f"Local VLM ({vlm_model}) {vlm_votes_yes}/{total_vlm_votes} YES "
+                f"• motion={motion_score} • brightness={avg_brightness}"
+            )
+        elif expected_kind.lower() == "gameplay" and motion_score >= 12.0 and avg_brightness >= 30.0:
+            # High-motion bright video confirmed on CPU when flaky local VLM returned <2 usable votes
+            verified = True
+            confidence = 0.68 if vlm_votes_yes >= 1 else 0.62
+            vlm_status = "vlm_weak_cpu_motion_verified"
+            reason = (
+                f"High-motion verified (motion={motion_score}, brightness={avg_brightness}, "
+                f"vlm={vlm_model or 'none'} {vlm_votes_yes}/{total_vlm_votes} YES)"
+            )
+        else:
+            # Fallback when Ollama VLM returned empty/garbage loop: accept only if motion & brightness look healthy
+            verified = motion_score >= 6.0 and avg_brightness >= 20.0
+            confidence = 0.58 if verified else 0.25
+            vlm_status = "cpu_motion_fallback"
+            reason = f"CPU motion check (motion={motion_score}, brightness={avg_brightness}, vlm={vlm_model or 'none'})"
+
+        return {
+            "verified": verified,
+            "confidence": confidence,
+            "expected_kind": expected_kind,
+            "query_text": query_text,
+            "motion_score": motion_score,
+            "avg_brightness": avg_brightness,
+            "vlm_model": vlm_model or "",
+            "vlm_status": vlm_status,
+            "vlm_votes_yes": vlm_votes_yes,
+            "frames_checked": frames_checked,
+            "descriptions": descriptions,
+            "reason": reason,
+        }
+
     def get_summary(self) -> Dict[str, Any]:
         with self._connect() as conn:
             row = conn.execute(

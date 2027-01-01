@@ -1125,6 +1125,48 @@ class AutoClipperAgent:
             "clips": created_clips
         }
 
+    def run_longform_story_job(
+        self,
+        *,
+        style: str = "spicy_story",
+        target_minutes: float = 5.0,
+        use_reddit: bool = True,
+        topic_hint: str = "",
+        make_shorts_parts: bool = True,
+        gameplay_path: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Pipeline entrypoint for ~5-minute gameplay + curiosity-gap story monologues
+        with Part 1 / Part 2 vertical Shorts teasers and local VLM gameplay verification.
+        """
+        from src.intelligence.story_monologue import StoryMonologueEngine
+
+        engine = StoryMonologueEngine()
+        pkg = engine.produce_story_package(
+            style=style,
+            target_minutes=target_minutes,
+            use_reddit=use_reddit,
+            topic_hint=topic_hint,
+            gameplay_path=gameplay_path,
+            make_shorts_parts=make_shorts_parts,
+        )
+        ver = ((pkg.get("gameplay") or {}).get("verification") or {})
+        lf = pkg.get("longform") or {}
+        self._record_decision(
+            status="saved_local",
+            title=str(pkg.get("title") or "Story Monologue"),
+            stream_title=str((pkg.get("gameplay") or {}).get("title") or "Verified Gameplay"),
+            reason=(
+                f"Long-form {style} ({lf.get('duration_sec', 0)}s, QA={lf.get('qa_verdict')}) "
+                f"• {len(pkg.get('shorts_parts') or [])} Shorts teasers "
+                f"• Source: {pkg.get('source_type')} "
+                f"• Gameplay VLM: {ver.get('reason', 'checked')}"
+            ),
+            score=None,
+            extra={"story_id": pkg.get("story_id"), "format": "longform_gameplay_monologue"},
+        )
+        return pkg
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else TARGET_SEARCH_QUERY
     agent = AutoClipperAgent(query_or_url=target)

@@ -1968,6 +1968,36 @@ def plan_weekly_longform():
     return WeeklyLongFormScheduler().plan_current_week()
 
 
+@app.get("/api/longform/stories")
+def list_story_monologues(limit: int = 20):
+    """Lists generated ~5-min gameplay + story monologue packages and their Part 1 / Part 2 Shorts."""
+    from src.intelligence.story_monologue import StoryMonologueEngine
+    return {"stories": StoryMonologueEngine.list_packages(limit=limit)}
+
+
+@app.post("/api/longform/story-demo")
+def generate_story_monologue_demo(payload: Optional[Dict[str, Any]] = None):
+    """Runs the local-first StoryMonologueEngine (Reddit/LLM + VLM-verified muted gameplay + Part 1/2 Shorts)."""
+    from src.intelligence.story_monologue import StoryMonologueEngine
+    body = payload or {}
+    style = str(body.get("style") or "spicy_story").strip()
+    if style not in ("spicy_story", "motivation"):
+        style = "spicy_story"
+    target_minutes = float(body.get("target_minutes") or 5.0)
+    target_minutes = max(2.0, min(8.0, target_minutes))
+    use_reddit = bool(body.get("use_reddit", True))
+    topic_hint = str(body.get("topic_hint") or "").strip()
+    make_shorts_parts = bool(body.get("make_shorts_parts", True))
+    pkg = StoryMonologueEngine().produce_story_package(
+        style=style,
+        target_minutes=target_minutes,
+        use_reddit=use_reddit,
+        topic_hint=topic_hint,
+        make_shorts_parts=make_shorts_parts,
+    )
+    return {"status": "ok", "package": pkg}
+
+
 # --- Trend Intelligence & Content Exploration ---
 
 @app.get("/api/trends/dashboard")
