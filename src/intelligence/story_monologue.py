@@ -678,10 +678,19 @@ class StoryMonologueEngine:
         concat_txt = work_dir / "voice_concat.txt"
         concat_txt.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in chunk_wavs), encoding="utf-8")
         master_wav = work_dir / "master_voice.wav"
+        studio_vocal_chain = (
+            "highpass=f=80,"
+            "equalizer=f=280:width_type=o:width=1.2:g=-2.5,"
+            "equalizer=f=180:width_type=o:width=1.0:g=1.5,"
+            "equalizer=f=3200:width_type=o:width=1.2:g=2.8,"
+            "equalizer=f=7500:width_type=o:width=1.5:g=-1.5,"
+            "acompressor=threshold=-20dB:ratio=2.4:attack=12:release=140:makeup=2,"
+            "loudnorm=I=-14:TP=-1.5:LRA=9"
+        )
         subprocess.run(
             [
                 "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-                "-af", "highpass=f=75,acompressor=threshold=-18dB:ratio=3:attack=8:release=120,alimiter=limit=0.88",
+                "-af", studio_vocal_chain,
                 "-ar", "44100", "-ac", "2",
                 str(master_wav),
             ],
