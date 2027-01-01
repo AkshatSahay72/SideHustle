@@ -627,7 +627,7 @@ class StoryMonologueEngine:
         word_timestamps: List[Dict[str, Any]] = []
         chapter_ranges: List[Tuple[float, float]] = []
         cursor = 0.0
-        pause_sec = 0.40
+        pause_sec = 0.85
 
         for ch in chapters:
             ch_start = cursor

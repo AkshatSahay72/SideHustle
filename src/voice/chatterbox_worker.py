@@ -35,12 +35,58 @@ def normalize_for_tts(text: str, language_id: str) -> str:
     return out
 
 
-def split_chunks(text: str, max_chars: int = 240):
+EMPHASIS_WORDS = (
+    "until", "suddenly", "realized", "truth", "secret", "freeze", "froze",
+    "shocked", "dropped", "nobody", "never", "ever", "twist", "warning",
+    "whispered", "changed everything", "disappeared", "caught", "stared",
+    "mistake", "silence", "alone", "finally", "impossible", "wait",
+)
+
+
+def compute_beat_pause(chunk: str, base_pause: float) -> float:
+    """Computes a natural storyteller breath pause after a sentence/beat."""
+    c = (chunk or "").strip()
+    low = c.lower()
+    mult = 1.0
+    if c.endswith("?"):
+        mult = 1.45
+    elif c.endswith("...") or "..." in c[-6:] or "—" in c:
+        mult = 1.40
+    elif c.endswith("!"):
+        mult = 1.25
+    elif len(c.split()) <= 7:
+        mult = 1.30
+    if any(w in low for w in ("until", "twist", "truth", "suddenly", "never", "nobody", "secret", "realized")):
+        mult = max(mult, 1.35)
+    return round(min(1.15, max(0.22, base_pause * mult)), 3)
+
+
+def compute_chunk_emphasis(chunk: str, base_exag: float, base_cfg: float) -> tuple[float, float]:
+    """Dynamically raises expressiveness on hooks, questions, short punchlines, and twist beats."""
+    c = (chunk or "").strip()
+    low = c.lower()
+    exag = base_exag
+    cfg = base_cfg
+    if c.endswith("?") or c.endswith("!"):
+        exag += 0.12
+        cfg -= 0.05
+    if any(w in low for w in EMPHASIS_WORDS):
+        exag += 0.10
+        cfg -= 0.04
+    if len(c.split()) <= 7:
+        exag += 0.08
+    exag = round(min(0.85, max(0.35, exag)), 3)
+    cfg = round(min(0.75, max(0.28, cfg)), 3)
+    return exag, cfg
+
+
+def split_chunks(text: str, max_chars: int = 150):
     sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", text.strip()) if s.strip()]
     chunks = []
     cur = ""
     for s in sentences:
-        if cur and len(cur) + 1 + len(s) > max_chars:
+        # Keep short punchy lines standalone so they get their own pause & emphasis!
+        if cur and (len(cur) + 1 + len(s) > max_chars or len(s.split()) <= 7 or cur.endswith(("?", "!", "..."))):
             chunks.append(cur)
             cur = s
         else:
@@ -106,19 +152,20 @@ def main():
     load_sec = time.time() - t0
 
     clean_text = normalize_for_tts(text, language_id)
-    chunks = split_chunks(clean_text, max_chars=int(payload.get("max_chunk_chars", 220)))
+    chunks = split_chunks(clean_text, max_chars=int(payload.get("max_chunk_chars", 150)))
     audio_parts = []
     sr = int(getattr(model, "sr", 24000))
 
     rng = np.random.default_rng(7)
     t1 = time.time()
     for idx, chunk in enumerate(chunks):
+        c_exag, c_cfg = compute_chunk_emphasis(chunk, exaggeration, cfg_weight)
         if use_english_dedicated:
             wav = model.generate(
                 chunk,
                 audio_prompt_path=str(Path(audio_prompt_path).resolve()),
-                exaggeration=exaggeration,
-                cfg_weight=cfg_weight,
+                exaggeration=c_exag,
+                cfg_weight=c_cfg,
                 temperature=temperature,
                 repetition_penalty=repetition_penalty,
             )
@@ -127,8 +174,8 @@ def main():
                 chunk,
                 language_id=language_id,
                 audio_prompt_path=str(Path(audio_prompt_path).resolve()),
-                exaggeration=exaggeration,
-                cfg_weight=cfg_weight,
+                exaggeration=c_exag,
+                cfg_weight=c_cfg,
                 temperature=temperature,
                 repetition_penalty=repetition_penalty,
             )
@@ -140,8 +187,9 @@ def main():
                 arr[-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)
             audio_parts.append(arr)
             if idx < len(chunks) - 1:
-                # Subtle -58 dBFS mic room-tone pause instead of dead digital zero silence
-                pause_n = int(sr * pause_sec)
+                # Dynamic storyteller breath pause with subtle -58 dBFS mic room tone
+                beat_pause = compute_beat_pause(chunk, pause_sec)
+                pause_n = int(sr * beat_pause)
                 audio_parts.append(rng.normal(0.0, 0.0012, pause_n).astype(np.float32))
 
     # 180ms trailing silence pad prevents AAC/MP4 end truncation
