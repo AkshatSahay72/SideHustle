@@ -32,6 +32,8 @@ playwright-profile/
 # Secrets & Environment
 .env
 .env.local
+*.env
+!.env.example
 secrets.json
 client_secrets*.json
 token.json
