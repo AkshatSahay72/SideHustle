@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from src.analytics.growth_db import GROWTH_DB_PATH
 from src.utils.logger import logger
+from src.utils.safety_guard import record_pipeline_failure, list_removed_content
 
 TERMINAL_OR_DONE_STATES = ("PUBLISHED", "FAILED", "NEEDS_APPROVAL")
 ACTIVE_UPLOAD_STATES = ("READY_TO_UPLOAD", "RETRY_WAIT", "UPLOADING", "UPLOADED", "YOUTUBE_PROCESSING")
@@ -207,6 +208,12 @@ class PublishingQueue:
                     "UPDATE publishing_jobs SET state='FAILED', retry_count=?, last_error=?, updated_at=? WHERE job_id=?",
                     (retries, error_message[:500], now_dt.isoformat(), job_id),
                 )
+                record_pipeline_failure(
+                    stage="publishing_queue",
+                    target=str(row["title"] or job_id),
+                    reason=f"Retries exhausted ({retries}/{max_r}): {error_message[:300]}",
+                    extra={"job_id": job_id},
+                )
             else:
                 delay = min(3600, base_delay_sec * (2 ** (retries - 1)))
                 next_at = (now_dt + timedelta(seconds=delay)).isoformat()
@@ -340,6 +347,11 @@ class PublishingQueue:
             counts[st] = counts.get(st, 0) + 1
         verified_today = self.get_verified_published_today()
         processing_today = self.get_processing_today()
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        failed_today = sum(
+            1 for j in jobs
+            if j["state"] == "FAILED" and str(j.get("updated_at") or "").startswith(today_str)
+        )
         return {
             "counts": counts,
             "pending_jobs": [j for j in jobs if j["state"] in ACTIVE_UPLOAD_STATES],
@@ -347,9 +359,33 @@ class PublishingQueue:
             "needs_approval_jobs": [j for j in jobs if j["state"] == "NEEDS_APPROVAL"],
             "verified_today": verified_today,
             "processing_today": processing_today,
-            "today_uploaded_total": verified_today + processing_today,
+            "failed_today": failed_today,
+            "removed_count": len(list_removed_content(limit=200)),
+            "today_uploaded_total": verified_today,
+            "today_in_flight_total": verified_today + processing_today,
             "last_published": self.get_last_successful_upload(),
         }
+
+    def reconcile_daily_uploads_counter(self) -> Dict[str, Any]:
+        """Syncs `logs/daily_uploads.json` strictly to verified `PUBLISHED` count (single source of truth)."""
+        import json
+        from src.utils.config import LOGS_DIR
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        verified = self.get_verified_published_today(today_str)
+        tracker = LOGS_DIR / "daily_uploads.json"
+        data: Dict[str, Any] = {}
+        if tracker.exists():
+            try:
+                loaded = json.loads(tracker.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            except Exception:
+                data = {}
+        prev = data.get(today_str, 0)
+        data[today_str] = verified
+        tracker.parent.mkdir(parents=True, exist_ok=True)
+        tracker.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return {"date": today_str, "previous_count": prev, "reconciled_verified_count": verified, "drifted": prev != verified}
 
     def process_job(self, job_id: str, uploader: Any = None, delete_after_verify: bool = True) -> Dict[str, Any]:
         """
@@ -409,6 +445,12 @@ class PublishingQueue:
 
         # 3. Upload step
         if not Path(job["video_path"]).exists():
+            record_pipeline_failure(
+                stage="publishing_queue",
+                target=str(job.get("title") or job_id),
+                reason=f"Local file missing: {job['video_path']}",
+                extra={"job_id": job_id},
+            )
             updated = self.transition(job_id, "FAILED", last_error=f"Local file missing: {job['video_path']}")
             return {"status": "failed_missing_file", "job": updated}
 

@@ -803,9 +803,26 @@ class AutoClipperAgent:
                                     extra={"style_profile": style_profile_id, "qa_verdict": "REJECT"},
                                 )
                                 update_progress(5, "Quality Assurance", "error", f"QA REJECTED: {qa_reasons[:80]}")
+                                try:
+                                    from src.utils.safety_guard import remove_problematic_content, record_pipeline_failure
+                                    remove_problematic_content(file_path=rendered_clip_path, title=title, stage="video_qa", reason=qa_reasons)
+                                    record_pipeline_failure(stage="video_qa", target=title, reason=qa_reasons)
+                                except Exception:
+                                    pass
                                 continue
                         except Exception as qa_err:
                             logger.warning(f"[VideoQA] Inspection skipped for '{title}': {qa_err}")
+
+                        # Policy / Problematic Content Auto-Removal Guard
+                        try:
+                            from src.utils.safety_guard import is_problematic_content, remove_problematic_content
+                            bad_reason = is_problematic_content(f"{title} {description} {stream_title}")
+                            if bad_reason:
+                                remove_problematic_content(file_path=rendered_clip_path, title=title, stage="policy_guard", reason=bad_reason)
+                                update_progress(5, "Safety Guard", "error", f"REMOVED problematic content: {bad_reason}")
+                                continue
+                        except Exception:
+                            pass
 
                         # Organ Integration: Pre-upload MultimodalBrain media integrity check & Emergency Stop guard
                         try:
@@ -817,6 +834,12 @@ class AutoClipperAgent:
                             media_info = MultimodalBrain().inspect_media(rendered_clip_path)
                             if media_info.get("status") != "success" or float(media_info.get("duration_sec", 0)) < 5.0:
                                 logger.warning(f"[MultimodalBrain] Rendered clip failed integrity check: {media_info}")
+                                try:
+                                    from src.utils.safety_guard import remove_problematic_content, record_pipeline_failure
+                                    remove_problematic_content(file_path=rendered_clip_path, title=title, stage="media_integrity", reason=str(media_info))
+                                    record_pipeline_failure(stage="media_integrity", target=title, reason=str(media_info))
+                                except Exception:
+                                    pass
                                 continue
                         except Exception as mm_err:
                             logger.debug(f"Multimodal pre-upload check skipped: {mm_err}")

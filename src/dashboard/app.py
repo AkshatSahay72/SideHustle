@@ -2020,6 +2020,21 @@ def add_story_tuning_note(payload: Dict[str, Any]):
     return {"status": "ok", "profile": StoryResponseTuner().add_user_note(note)}
 
 
+@app.get("/api/pipeline/failures")
+def get_pipeline_failures_and_removals(limit: int = 50):
+    """Returns un-ignored pipeline failures, auto-removed problematic content, and reconciled daily counts."""
+    from src.utils.safety_guard import list_failures, list_removed_content
+    from src.upload.publishing_queue import PublishingQueue
+    pq = PublishingQueue()
+    reconciled = pq.reconcile_daily_uploads_counter()
+    return {
+        "reconciled_daily_uploads": reconciled,
+        "queue_summary": pq.get_queue_summary(),
+        "failures": list_failures(limit=limit),
+        "removed_content": list_removed_content(limit=limit),
+    }
+
+
 # --- Trend Intelligence & Content Exploration ---
 
 @app.get("/api/trends/dashboard")
