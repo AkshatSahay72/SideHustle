@@ -1977,11 +1977,11 @@ def list_story_monologues(limit: int = 20):
 
 @app.post("/api/longform/story-demo")
 def generate_story_monologue_demo(payload: Optional[Dict[str, Any]] = None):
-    """Runs the local-first StoryMonologueEngine (Reddit/LLM + VLM-verified muted gameplay + Part 1/2 Shorts)."""
+    """Runs the local-first StoryMonologueEngine (Reddit/LLM/verified multi-source news + VLM-verified muted gameplay + Part 1/2 Shorts)."""
     from src.intelligence.story_monologue import StoryMonologueEngine
     body = payload or {}
     style = str(body.get("style") or "spicy_story").strip()
-    if style not in ("spicy_story", "motivation"):
+    if style not in ("spicy_story", "motivation", "verified_news_story"):
         style = "spicy_story"
     target_minutes = float(body.get("target_minutes") or 5.0)
     target_minutes = max(2.0, min(8.0, target_minutes))
@@ -1996,6 +1996,28 @@ def generate_story_monologue_demo(payload: Optional[Dict[str, Any]] = None):
         make_shorts_parts=make_shorts_parts,
     )
     return {"status": "ok", "package": pkg}
+
+
+@app.get("/api/longform/story-tuning")
+def get_story_tuning_profile():
+    """Observes story-video performance against analytics_snapshots and returns adaptive tuning & verified-news readiness."""
+    from src.intelligence.story_tuner import StoryResponseTuner
+    tuner = StoryResponseTuner()
+    profile = tuner.observe_and_tune()
+    return {
+        "profile": profile,
+        "verified_news_candidates": tuner.list_verified_news_candidates(limit=5),
+    }
+
+
+@app.post("/api/longform/story-tuning/note")
+def add_story_tuning_note(payload: Dict[str, Any]):
+    """Adds a fine-tuning directive fed into future story monologue prompts."""
+    from src.intelligence.story_tuner import StoryResponseTuner
+    note = str((payload or {}).get("note") or "").strip()
+    if not note:
+        raise HTTPException(status_code=400, detail="note is required")
+    return {"status": "ok", "profile": StoryResponseTuner().add_user_note(note)}
 
 
 # --- Trend Intelligence & Content Exploration ---

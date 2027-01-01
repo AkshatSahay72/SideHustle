@@ -31,6 +31,7 @@ import requests
 
 from src.media_foundation.local_visual_analyzer import LocalVisualAnalyzer
 from src.media_foundation.video_qa import VideoQAAgent
+from src.intelligence.story_tuner import StoryResponseTuner
 from src.subtitles.generator import SubtitleGenerator, format_ass_time
 from src.utils.config import LOGS_DIR, OUTPUT_DIR, TEMP_DIR
 from src.utils.llm_client import generate_llm_response, strip_json_fences
@@ -119,6 +120,8 @@ class StoryScript:
     part1_hook: str = ""
     part2_hook: str = ""
     cta_line: str = "Watch the full 5-minute story on the channel to hear how it ends."
+    corroborating_sources: List[str] = field(default_factory=list)
+    corroborating_urls: List[str] = field(default_factory=list)
 
     @property
     def full_narration(self) -> str:
@@ -144,6 +147,7 @@ class StoryMonologueEngine:
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         self.visual = visual_analyzer or LocalVisualAnalyzer()
         self.qa = VideoQAAgent()
+        self.tuner = StoryResponseTuner()
 
     # ------------------------------------------------------------------
     # 1. Reddit Story Discovery (Policy-Safe, Curiosity-Scored)
@@ -341,16 +345,41 @@ class StoryMonologueEngine:
         structured in 5 chapters so Part 1 and Part 2 Shorts naturally end on cliffhangers.
         Uses local Ollama (`qwen3:4b`) first via `generate_llm_response(task_complexity='research')`.
         """
+        tuner_profile = self.tuner.observe_and_tune()
         reddit_seed: Optional[Dict[str, Any]] = None
-        if use_reddit and style != "motivation":
+        verified_news_seed: Optional[Dict[str, Any]] = None
+
+        if style == "verified_news_story":
+            verified_news_seed = self.tuner.get_verified_news_seed()
+            if not verified_news_seed:
+                raise RuntimeError(
+                    "No multi-source corroborated breaking news (>=2 distinct outlets & domains) "
+                    "passed the anti-fake-news gate. Refusing to generate unverified news story."
+                )
+            logger.info(
+                f"[StoryMonologue] Verified news seed approved ({', '.join(verified_news_seed['sources'])}): "
+                f"{verified_news_seed['title'][:80]}"
+            )
+        elif use_reddit and style != "motivation":
             posts = self.fetch_reddit_stories()
             if posts:
                 reddit_seed = posts[0]
                 logger.info(f"[StoryMonologue] Picked safe Reddit seed from r/{reddit_seed['subreddit']} (score={reddit_seed['curiosity_score']}): {reddit_seed['title'][:80]}")
 
-        target_words = max(500, min(1050, int(round(target_minutes * 170))))
+        wpm = int(tuner_profile.get("target_words_per_min") or 170)
+        target_words = max(500, min(1050, int(round(target_minutes * wpm))))
+        tuning_directives = self.tuner.get_prompt_directives(style)
+
         seed_block = ""
-        if reddit_seed:
+        if verified_news_seed:
+            seed_block = (
+                f"\nVERIFIED MULTI-SOURCE NEWS SEED (anti-fake-news gate PASSED):\n"
+                f"Corroborating Sources: {', '.join(verified_news_seed['sources'])}\n"
+                f"Independent Domains: {', '.join(verified_news_seed['domains'])}\n"
+                f"Headline: {verified_news_seed['title']}\n"
+                f"Verified Summary: {verified_news_seed['summary']}\n"
+            )
+        elif reddit_seed:
             seed_block = (
                 f"\nINSPIRATION SEED (rewrite into a completely original, engaging first-person story — do NOT copy verbatim):\n"
                 f"Subreddit: r/{reddit_seed['subreddit']}\n"
@@ -360,15 +389,21 @@ class StoryMonologueEngine:
         elif topic_hint:
             seed_block = f"\nTOPIC DIRECTION: {topic_hint}\n"
 
-        style_guidance = (
-            "Write an inspiring, grounded, non-cliché personal story about resilience, ambition, and a real turning point."
-            if style == "motivation"
-            else "Write a spicy-yet-appropriate, gripping, Reddit-style curiosity-gap story with a strong opening mystery, escalating suspense, a cliffhanger midpoint, and a shocking satisfying twist at the end. Keep it 100% YouTube advertiser-friendly (no NSFW, no gore, no violence)."
-        )
+        if style == "motivation":
+            style_guidance = "Write an inspiring, grounded, non-cliché personal story about resilience, ambition, and a real turning point."
+        elif style == "verified_news_story":
+            style_guidance = (
+                "Write a gripping, factual, curiosity-driven news explainer monologue based STRICTLY on the corroborated "
+                "reports provided below. Cite the verifying outlets naturally. Explain what happened, why it matters, "
+                "what officials/reports confirmed, and what viewers should watch next. NEVER speculate or invent unverified facts."
+            )
+        else:
+            style_guidance = "Write a spicy-yet-appropriate, gripping, Reddit-style curiosity-gap story with a strong opening mystery, escalating suspense, a cliffhanger midpoint, and a shocking satisfying twist at the end. Keep it 100% YouTube advertiser-friendly (no NSFW, no gore, no violence)."
 
         prompt = (
             f"You are a viral YouTube storytelling scriptwriter.\n"
             f"{style_guidance}\n"
+            f"{tuning_directives}\n"
             f"{seed_block}\n"
             f"Target total narration length: ~{target_words} words (around {target_minutes:.0f} minutes spoken).\n"
             f"Split the story into EXACTLY 5 chapters so Chapters 1 and 2 can each work as cliffhanger vertical Shorts (Part 1 & Part 2).\n"
@@ -388,7 +423,7 @@ class StoryMonologueEngine:
         try:
             raw = generate_llm_response(
                 prompt=prompt,
-                temperature=0.75,
+                temperature=0.45 if style == "verified_news_story" else 0.75,
                 json_mode="object",
                 task_complexity="research",
                 timeout_sec=90,
@@ -404,20 +439,34 @@ class StoryMonologueEngine:
             full_check = " ".join(c.narration for c in chapters)
             if len(chapters) >= 4 and len(full_check.split()) >= 320 and _is_safe_story_text(full_check):
                 sid = f"st_{uuid.uuid4().hex[:8]}"
+                src_type = (
+                    "verified_news_corroborated"
+                    if verified_news_seed
+                    else ("reddit_adapted" if reddit_seed else "llm_original")
+                )
+                src_ref = (
+                    ",".join(verified_news_seed["sources"])
+                    if verified_news_seed
+                    else (reddit_seed["url"] if reddit_seed else "llm:local_or_cloud")
+                )
                 return StoryScript(
                     story_id=sid,
                     title=_clean_text(data.get("title") or "The Story Nobody Expected")[:120],
                     style=style,
                     hook_line=_clean_text(data.get("hook_line") or chapters[0].narration.split(".")[0]),
-                    source_type="reddit_adapted" if reddit_seed else "llm_original",
-                    source_ref=reddit_seed["url"] if reddit_seed else "llm:local_or_cloud",
+                    source_type=src_type,
+                    source_ref=src_ref,
                     chapters=chapters,
                     part1_hook=_clean_text(data.get("part1_hook") or "PART 1 • WAIT FOR THE TWIST")[:46].upper(),
                     part2_hook=_clean_text(data.get("part2_hook") or "PART 2 • WHAT HAPPENED NEXT")[:46].upper(),
+                    corroborating_sources=verified_news_seed["sources"] if verified_news_seed else [],
+                    corroborating_urls=verified_news_seed["urls"] if verified_news_seed else [],
                 )
         except Exception as e:
             logger.warning(f"[StoryMonologue] LLM script generation failed ({e}); using curated fallback story.")
 
+        if style == "verified_news_story":
+            raise RuntimeError("Verified news story generation failed LLM validation; refusing unverified fallback.")
         return self._fallback_story(style=style)
 
     # ------------------------------------------------------------------
@@ -582,6 +631,8 @@ class StoryMonologueEngine:
         cursor = 0.0
         pause_sec = 0.35
 
+        tuner_profile = self.tuner.load_profile()
+        tuned_speed = float(tuner_profile.get("tts_speed") or 0.95)
         for ch in chapters:
             ch_start = cursor
             # Split chapter into sentences for expressive pauses & zero VRAM spike
@@ -589,7 +640,7 @@ class StoryMonologueEngine:
             for s_idx, sent in enumerate(sentences):
                 wav_p = work_dir / f"ch{ch.index}_s{s_idx}.wav"
                 try:
-                    samples, sr = kokoro.create(sent, voice=voice_spec, speed=0.95, lang="en-us")
+                    samples, sr = kokoro.create(sent, voice=voice_spec, speed=tuned_speed, lang="en-us")
                     sf.write(str(wav_p), samples, sr)
                     dur = _ffprobe_duration(wav_p)
                     if dur <= 0.1:
@@ -807,10 +858,11 @@ class StoryMonologueEngine:
 
         # Step D: Render Vertical 9:16 Shorts Teasers (Part 1 & Part 2)
         shorts_out: List[Dict[str, Any]] = []
+        shorts_max_sec = float(self.tuner.load_profile().get("shorts_part_max_sec") or 56.0)
         if make_shorts_parts and len(chapter_ranges) >= 2:
             part_specs = [
-                (1, chapter_ranges[0][0], min(chapter_ranges[0][1], chapter_ranges[0][0] + 58.0), script.part1_hook or "PART 1 • FULL STORY ON CHANNEL"),
-                (2, chapter_ranges[1][0], min(chapter_ranges[1][1], chapter_ranges[1][0] + 58.0), script.part2_hook or "PART 2 • WATCH FULL STORY"),
+                (1, chapter_ranges[0][0], min(chapter_ranges[0][1], chapter_ranges[0][0] + shorts_max_sec), script.part1_hook or "PART 1 • FULL STORY ON CHANNEL"),
+                (2, chapter_ranges[1][0], min(chapter_ranges[1][1], chapter_ranges[1][0] + shorts_max_sec), script.part2_hook or "PART 2 • WATCH FULL STORY"),
             ]
             for part_num, p_start, p_end, banner in part_specs:
                 p_dur = max(12.0, p_end - p_start)
@@ -858,6 +910,7 @@ class StoryMonologueEngine:
                     "qa_verdict": sh_qa.get("verdict"),
                 })
 
+        tuner_meta = self.tuner.load_profile()
         package = {
             "story_id": script.story_id,
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -865,6 +918,10 @@ class StoryMonologueEngine:
             "style": script.style,
             "source_type": script.source_type,
             "source_ref": script.source_ref,
+            "corroborating_sources": script.corroborating_sources,
+            "corroborating_urls": script.corroborating_urls,
+            "tuning_version": tuner_meta.get("version", "story_tune_v1"),
+            "evidence_tier": tuner_meta.get("evidence_tier", "cold_start"),
             "word_count": script.word_count,
             "chapters": [asdict(c) for c in script.chapters],
             "gameplay": {
