@@ -35,7 +35,7 @@ CLIENT_SECRETS_FILE = ROOT_DIR / "client_secrets.json"
 TOKEN_FILE = ROOT_DIR / "token.json"
 DAILY_TRACKER_FILE = ROOT_DIR / "logs" / "daily_uploads.json"
 
-MAX_DAILY_UPLOADS = 10
+MAX_DAILY_UPLOADS = 12  # 8 base daily clips + up to 4 experimental / urgent-news / long-form uploads on top
 
 class YouTubeAPIScheduler:
     def __init__(self):

@@ -1099,6 +1099,82 @@ def trigger_longform_research(payload: Optional[Dict[str, Any]] = None):
         raise HTTPException(status_code=400, detail="No topic provided and no weekly long-form topic planned.")
     return LongFormResearchAgent().build_research_dossier(topic=topic, opportunity_id=opp_id, fetch_external=True)
 
+
+@app.get("/api/experiments/report")
+def get_experiments_monitor_report():
+    """Unified live report of all experimental queries, urgent news, content experiments, and long-form progress."""
+    from src.upload.youtube_api import MAX_DAILY_UPLOADS
+    from src.intelligence.query_selector import QUERY_SELECTION_HISTORY_FILE, URGENT_NEWS_QUEUE_FILE
+    from src.intelligence.longform_research import LongFormResearchAgent
+    from src.intelligence.weekly_longform import WeeklyLongFormScheduler
+    from src.analytics.growth_db import GrowthDatabase
+
+    ap_state = load_autopilot_state()
+    base_target = int(ap_state.get("daily_target", 8))
+
+    buckets: Dict[str, int] = {}
+    recent_exp_queries: List[Dict[str, Any]] = []
+    if QUERY_SELECTION_HISTORY_FILE.exists():
+        try:
+            qhist = json.loads(QUERY_SELECTION_HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(qhist, list):
+                for item in qhist:
+                    b = str(item.get("bucket") or "unknown")
+                    buckets[b] = buckets.get(b, 0) + 1
+                recent_exp_queries = [
+                    x for x in reversed(qhist)
+                    if x.get("bucket") in ("experimental", "urgent_news")
+                ][:8]
+        except Exception:
+            pass
+
+    urgent_count = 0
+    if URGENT_NEWS_QUEUE_FILE.exists():
+        try:
+            uq = json.loads(URGENT_NEWS_QUEUE_FILE.read_text(encoding="utf-8"))
+            urgent_count = len(uq) if isinstance(uq, list) else 0
+        except Exception:
+            pass
+
+    gdb = GrowthDatabase()
+    conn = gdb._connect()
+    try:
+        ce_cnt = int(conn.execute("SELECT COUNT(*) FROM content_experiments").fetchone()[0])
+        pe_cnt = int(conn.execute("SELECT COUNT(*) FROM published_experiments").fetchone()[0])
+        lf_vids = int(conn.execute("SELECT COUNT(*) FROM longform_videos").fetchone()[0])
+    except Exception:
+        ce_cnt, pe_cnt, lf_vids = 0, 0, 0
+    finally:
+        conn.close()
+
+    lf_status = WeeklyLongFormScheduler().get_weekly_status()
+    dossiers = LongFormResearchAgent().list_dossiers(limit=3)
+
+    return {
+        "daily_base_target": base_target,
+        "daily_upload_cap_with_experiments": MAX_DAILY_UPLOADS,
+        "experiment_headroom": max(0, MAX_DAILY_UPLOADS - base_target),
+        "query_selection_buckets": buckets,
+        "recent_experimental_queries": recent_exp_queries,
+        "urgent_news_queue_count": urgent_count,
+        "content_experiments_count": ce_cnt,
+        "published_experiments_count": pe_cnt,
+        "longform": {
+            "published_videos": lf_vids,
+            "current_week": lf_status.get("current_week"),
+            "plan": lf_status.get("plan"),
+            "dossiers_count": len(dossiers),
+            "latest_dossier": {
+                "topic": dossiers[0]["topic"],
+                "completion_status": dossiers[0]["completion_status"],
+                "adaptive_duration_min": dossiers[0]["adaptive_duration_min"],
+                "selected_angle": dossiers[0]["selected_angle"],
+                "sources_count": len(dossiers[0]["sources"]),
+            } if dossiers else None,
+        },
+        "honest_note": "Base clips = 8/day; experiments/urgent news/long-form run on top up to cap (12/day). Long-form video assembly is not automated yet (research dossier only).",
+    }
+
 class CalibrateRequest(BaseModel):
     query: str = "viral podcast debate and reaction shorts"
     viral_count: int = 3

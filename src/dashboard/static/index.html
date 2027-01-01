@@ -503,6 +503,8 @@
                         class="bg-[#171717] border border-[#262626] hover:border-[#404040] text-xs text-[#EDEDED] rounded-[6px] px-3 py-1.5 font-mono tabular-nums transition-colors duration-150 ease-out">
                         <option value="3">Goal: 3/day</option>
                         <option value="5">Goal: 5/day</option>
+                        <option value="8" selected>Goal: 8/day (+ exp)</option>
+                        <option value="10">Goal: 10/day</option>
                     </select>
                     <button type="button" id="reauth-yt-btn" onclick="reauthYouTube()"
                         class="hidden px-3 py-1.5 rounded-[6px] bg-[#171717] border border-[#2563EB] hover:bg-[#1F1F1F] text-xs text-[#EDEDED] font-medium transition-colors duration-150 ease-out cursor-pointer">Re-Auth
@@ -1413,6 +1415,15 @@
             </div>
             <div id="experiments-list" class="space-y-2 text-xs text-[#737373]">
                 <div class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px]">Loading experiments...</div>
+            </div>
+            <div class="border-t border-[#262626] pt-4 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#EDEDED]">Live Experiments &amp; Long-Form Monitor Report</span>
+                    <button type="button" onclick="fetchExperimentsMonitorReport()" class="text-[11px] text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer">Refresh</button>
+                </div>
+                <div id="exp-monitor-report" class="p-3 bg-[#0A0A0A] border border-[#262626] rounded-[6px] text-xs text-[#A1A1AA] space-y-1.5">
+                    Loading unified experiments report...
+                </div>
             </div>
         </section>
 
@@ -3362,6 +3373,31 @@
             }
         }
 
+        async function fetchExperimentsMonitorReport() {
+            try {
+                const res = await fetch('/api/experiments/report');
+                if (!res.ok) return;
+                const r = await res.json();
+                const el = document.getElementById('exp-monitor-report');
+                if (!el) return;
+                const b = r.query_selection_buckets || {};
+                const lf = r.longform || {};
+                const dos = lf.latest_dossier;
+                const qRows = (r.recent_experimental_queries || []).slice(0, 4).map(q =>
+                    `<div class="text-[11px] font-mono text-[#A1A1AA] truncate">• [${escapeHtml(q.bucket)}] ${escapeHtml(q.original_query || '')}</div>`
+                ).join('');
+                el.innerHTML = `
+                    <div class="font-mono text-[#EDEDED]">Daily Quota: ${r.daily_base_target} base clips + ${r.experiment_headroom} exp/news/long-form slots (cap ${r.daily_upload_cap_with_experiments}/day)</div>
+                    <div class="text-[11px] font-mono">Buckets — Proven: ${b.proven ?? 0} • Experimental: ${b.experimental ?? 0} • Urgent News: ${b.urgent_news ?? 0} • News Queue: ${r.urgent_news_queue_count ?? 0}</div>
+                    <div class="text-[11px] font-mono">Long-Form: ${lf.published_videos ?? 0} published • Plan: ${escapeHtml(lf.plan?.current_step || 'none')} (${escapeHtml(lf.plan?.topic || 'unplanned')})</div>
+                    ${dos ? `<div class="text-[11px] font-mono text-[#A1A1AA]">Latest Dossier: ${escapeHtml(dos.topic)} • ${dos.adaptive_duration_min} min • ${escapeHtml(dos.completion_status)} (${dos.sources_count} src)</div>` : ''}
+                    ${qRows}
+                `;
+            } catch (e) {
+                console.debug('fetchExperimentsMonitorReport skipped:', e);
+            }
+        }
+
         function init() {
             validateInputType(document.getElementById('target-query').value);
             fetchSettings();
@@ -3377,6 +3413,7 @@
             fetchQuerySelectorValidation();
             fetchTrendsDashboard();
             fetchExplorationStatus();
+            fetchExperimentsMonitorReport();
             fetchVisualStatus();
             fetchWeeklyLongform();
             checkCheckpoint();
@@ -3384,6 +3421,7 @@
             setInterval(fetchTrendsDashboard, 60000);
             setInterval(fetchQuerySelectorValidation, 60000);
             setInterval(fetchExplorationStatus, 60000);
+            setInterval(fetchExperimentsMonitorReport, 60000);
             setInterval(fetchVisualStatus, 60000);
             setInterval(fetchWeeklyLongform, 60000);
 
