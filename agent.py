@@ -121,7 +121,7 @@ class AutoClipperAgent:
                 "status": status,
                 "title": str(title or "")[:140],
                 "stream_source": str(stream_title or "")[:140],
-                "reason": str(reason or "")[:320],
+                "reason": str(reason or "")[:600],
                 "score": score,
             }
             if extra:

@@ -260,9 +260,9 @@
         <nav class="hidden lg:block border-t border-[#1F1F1F] bg-[#0A0A0A]" aria-label="Primary Navigation">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-10 flex items-center gap-1.5 text-xs font-medium whitespace-nowrap">
                 <a href="#home" class="sh-nav-link is-active">Home</a>
-                <a href="#intelligence" class="sh-nav-link">Intelligence</a>
                 <a href="#lab" class="sh-nav-link">Research Lab</a>
                 <a href="#library" class="sh-nav-link">Library</a>
+                <a href="#intelligence" class="sh-nav-link">Intelligence</a>
                 <a href="#logs" class="sh-nav-link">Logs &amp; Tasks</a>
             </div>
         </nav>
@@ -289,21 +289,16 @@
                 </div>
             </div>
             <div class="flex flex-col gap-1 pt-2 border-t border-[#262626] text-xs font-medium">
-                <a href="#insights-section" onclick="toggleMobileDrawer()"
-                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Insights
-                    &amp; Autopilot</a>
-                <a href="#studio-section" onclick="toggleMobileDrawer()"
-                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Clipping
-                    Studio</a>
-                <a href="#stepper-section" onclick="toggleMobileDrawer()"
-                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Pipeline
-                    Status</a>
-                <a href="#gallery-section" onclick="toggleMobileDrawer()"
-                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Output
-                    Gallery</a>
-                <a href="#logs-section" onclick="toggleMobileDrawer()"
-                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Runtime
-                    Logs</a>
+                <a href="#home" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Home</a>
+                <a href="#lab" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Research Lab</a>
+                <a href="#library" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Library</a>
+                <a href="#intelligence" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Intelligence</a>
+                <a href="#logs" onclick="toggleMobileDrawer()"
+                    class="py-2 px-3 rounded-[6px] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#171717]">Logs &amp; Tasks</a>
             </div>
         </div>
     </header>
@@ -1027,17 +1022,6 @@
                         System idle. Configure a target query or wait for Autopilot.
                     </div>
                 </div>
-
-                <!-- Recent Content Decisions (Why) -->
-                <div class="bg-[#0A0A0A] rounded-[6px] border border-[#262626] p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-medium uppercase tracking-wider text-[#737373]">Recent Content Decisions (Why)</span>
-                        <button type="button" onclick="fetchPipelineDecisions()" class="text-[11px] text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer">Refresh</button>
-                    </div>
-                    <div id="pipeline-decisions-list" class="space-y-1.5 max-h-40 overflow-y-auto text-xs text-[#737373]">
-                        No decision events logged yet.
-                    </div>
-                </div>
             </section>
         </div>
 
@@ -1212,6 +1196,22 @@
                 role="region" aria-label="Shorts Gallery">
                 <div class="h-48 rounded-[6px] skeleton"></div>
                 <div class="h-48 rounded-[6px] skeleton"></div>
+            </div>
+        </section>
+
+        <!-- Recent Content Decisions (Why) -->
+        <section id="decisions-section" aria-labelledby="decisions-heading"
+            class="scroll-mt-20 bg-[#111111] border border-[#262626] rounded-[8px] p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-[#262626]">
+                <div>
+                    <h2 id="decisions-heading" class="text-xs font-mono font-medium text-[#EDEDED]">Recent Content Decisions (Why)</h2>
+                    <p class="text-[11px] text-[#737373] mt-0.5">Selection, visual analysis, QA, and publishing rationale recorded per clip.</p>
+                </div>
+                <button type="button" onclick="fetchPipelineDecisions()"
+                    class="px-2.5 py-1 rounded-[6px] text-xs font-mono bg-[#171717] hover:bg-[#1F1F1F] border border-[#262626] text-[#A1A1AA] hover:text-[#EDEDED] transition-colors duration-150 ease-out cursor-pointer">Refresh</button>
+            </div>
+            <div id="pipeline-decisions-list" class="space-y-2 max-h-96 overflow-y-auto text-xs text-[#737373]">
+                No decision events logged yet.
             </div>
         </section>
 
@@ -2262,7 +2262,7 @@
 
         async function fetchPipelineDecisions() {
             try {
-                const res = await fetch('/api/pipeline/decisions?limit=12');
+                const res = await fetch('/api/pipeline/decisions?limit=25');
                 if (!res.ok) return;
                 const data = await res.json();
                 const list = document.getElementById('pipeline-decisions-list');
@@ -2919,25 +2919,26 @@
 
             const pages = {
                 home: ['system-telemetry-strip', 'sidehustle-core-section', 'studio-page-wrapper'],
-                intelligence: ['insights-section', 'intelligence-section', 'benchmark-section'],
                 lab: ['trends-section', 'experiments-section', 'visual-section', 'longform-section'],
                 library: ['review-section', 'gallery-section'],
-                logs: ['logs-section'],
+                intelligence: ['insights-section', 'intelligence-section', 'benchmark-section'],
+                logs: ['decisions-section', 'logs-section'],
             };
 
             const sectionToPage = {
                 'sidehustle-core-section': 'home',
                 'studio-section': 'home',
                 'stepper-section': 'home',
-                'insights-section': 'intelligence',
-                'intelligence-section': 'intelligence',
-                'benchmark-section': 'intelligence',
                 'trends-section': 'lab',
                 'experiments-section': 'lab',
                 'visual-section': 'lab',
                 'longform-section': 'lab',
                 'review-section': 'library',
                 'gallery-section': 'library',
+                'insights-section': 'intelligence',
+                'intelligence-section': 'intelligence',
+                'benchmark-section': 'intelligence',
+                'decisions-section': 'logs',
                 'logs-section': 'logs',
             };
 
