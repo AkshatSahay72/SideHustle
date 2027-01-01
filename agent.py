@@ -637,16 +637,14 @@ class AutoClipperAgent:
                             else:
                                 logger.info(f"[LocalVisual] Scan complete ({visual_model or 'cpu_only'}, {visual_scene_count} scene cuts).")
 
-                            # Detect existing burned-in captions so we never stack duplicate subtitles
-                            if visual_model and "deferred" not in visual_model:
-                                cap_chk = lva.detect_burned_in_captions(
-                                    raw_video_slice_path,
-                                    duration_sec=float(highlight.get("duration", 0.0)),
-                                    model_name=visual_model,
-                                )
-                                has_burned_captions = bool(cap_chk.get("has_burned_captions", False))
-                                if has_burned_captions:
-                                    logger.info(f"[LocalVisual] Burned-in captions detected ({cap_chk.get('votes_yes')}/{cap_chk.get('frames_checked')} frames) — will skip duplicate subtitles.")
+                            # Always run fast deterministic CPU burned-in caption detection (never relies on flaky VLM)
+                            cap_chk = lva.detect_burned_in_captions(
+                                raw_video_slice_path,
+                                duration_sec=float(highlight.get("duration", 0.0)),
+                            )
+                            has_burned_captions = bool(cap_chk.get("has_burned_captions", False))
+                            if has_burned_captions:
+                                logger.info(f"[LocalVisual] Burned-in captions detected ({cap_chk.get('votes_yes')}/{cap_chk.get('frames_checked')} frames via CPU edge check) — will skip duplicate subtitles.")
                             cap_msg = "captions found (dedup)" if has_burned_captions else "clean frame"
                             update_progress(3, "Visual Capture", "completed", f"Local VLM ({visual_model or 'cpu'}): {visual_scene_count} cuts • {cap_msg}")
                         except Exception as vis_err:

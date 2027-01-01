@@ -134,6 +134,21 @@ class LocalVisualAnalyzer:
             pass
         return None
 
+    @staticmethod
+    def _sanitize_vlm_text(text: str) -> str:
+        """Drops broken Ollama token-repeat loops, non-ASCII garbage runs, and leaked bbox arrays."""
+        s = (text or "").strip().replace("\n", " ")
+        if not s:
+            return ""
+        # Drop coordinate leaks or obvious repeated punctuation/token loops
+        if re.search(r"\[[0-9.,\s]{6,}\]", s) or re.search(r"(.{3,12})\1{3,}", s):
+            return ""
+        # Drop outputs dominated by non-Latin/garbage characters
+        ascii_chars = sum(1 for ch in s if ord(ch) < 128)
+        if len(s) >= 8 and (ascii_chars / len(s)) < 0.70:
+            return ""
+        return s[:220]
+
     def _describe_frame_local(self, image_path: Path, model_name: str, prompt: str = "Describe what is visible in this video frame in one short sentence.") -> Optional[str]:
         ok, _ = self.rm.can_run_local_llm()
         if not ok:
@@ -146,10 +161,31 @@ class LocalVisualAnalyzer:
                 timeout=30,
             )
             if resp.status_code == 200:
-                return (resp.json().get("response") or "").strip()
+                cleaned = self._sanitize_vlm_text(resp.json().get("response") or "")
+                return cleaned or None
         except Exception:
             pass
         return None
+
+    @staticmethod
+    def _score_bottom_caption_band(image_path: Path) -> Dict[str, float]:
+        """Deterministic CPU detector for bold overlaid subtitles in the bottom band (55%-88% height).
+        Measures high-contrast horizontal stroke edges + bright-pixel peaks without relying on a flaky VLM.
+        """
+        with Image.open(image_path) as im:
+            gray = np.asarray(im.convert("L"), dtype=np.float32)
+        h, w = gray.shape
+        if h < 64 or w < 64:
+            return {"edge_density": 0.0, "bright_ratio": 0.0, "score": 0.0}
+        band = gray[int(h * 0.55):int(h * 0.88), int(w * 0.08):int(w * 0.92)]
+        dx = np.abs(np.diff(band, axis=1))
+        dy = np.abs(np.diff(band, axis=0))
+        strong_edges = float(np.mean(dx > 55.0)) * 0.6 + float(np.mean(dy > 55.0)) * 0.4
+        bright_ratio = float(np.mean(band > 215.0))
+        # High stroke density + localized bright text pixels (not an all-white blown-out frame)
+        valid_bright = bright_ratio if (0.008 <= bright_ratio <= 0.35) else 0.0
+        score = round(strong_edges * 100.0 + valid_bright * 40.0, 2)
+        return {"edge_density": round(strong_edges, 4), "bright_ratio": round(bright_ratio, 4), "score": score}
 
     def detect_burned_in_captions(
         self,
@@ -157,20 +193,16 @@ class LocalVisualAnalyzer:
         duration_sec: float = 0.0,
         model_name: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Detects whether the source clip already has burned-in subtitles using local VLM only."""
-        vlm = model_name or self.detect_local_vlm()
-        if not vlm:
-            return {"has_burned_captions": False, "votes_yes": 0, "frames_checked": 0, "model": "", "status": "deferred_no_local_vlm"}
-
+        """Detects burned-in subtitles deterministically using CPU PIL/NumPy edge contrast across 3 frames."""
         dur = float(duration_sec or 0.0)
         if dur <= 0:
-            sample_times = [2.0, 8.0]
+            sample_times = [2.0, 8.0, 14.0]
         else:
-            sample_times = sorted({round(max(0.5, dur * 0.25), 1), round(max(1.0, dur * 0.60), 1)})
+            sample_times = sorted({round(max(0.5, dur * f), 1) for f in (0.20, 0.50, 0.80)})
 
-        prompt = "Are there large subtitles or captions overlaid on the bottom half of this video frame? Answer only yes or no."
-        votes_yes = 0
+        hits = 0
         checked = 0
+        scores: List[float] = []
         for idx, t_sec in enumerate(sample_times):
             fp = TEMP_DIR / f"capchk_{int(time.time()*1000)}_{idx}.jpg"
             try:
@@ -180,22 +212,24 @@ class LocalVisualAnalyzer:
                 )
                 if not fp.exists():
                     continue
-                ans = (self._describe_frame_local(fp, vlm, prompt=prompt) or "").strip().lower()
-                if ans:
-                    checked += 1
-                    if ans.startswith("yes") or ("yes" in ans[:8] and "no" not in ans[:8]):
-                        votes_yes += 1
+                m = self._score_bottom_caption_band(fp)
+                checked += 1
+                scores.append(m["score"])
+                if m["edge_density"] >= 0.065 and 0.008 <= m["bright_ratio"] <= 0.35:
+                    hits += 1
             except Exception:
                 pass
             finally:
                 if fp.exists():
                     fp.unlink(missing_ok=True)
 
+        has_caps = checked > 0 and hits >= 2
         return {
-            "has_burned_captions": checked > 0 and votes_yes >= 1,
-            "votes_yes": votes_yes,
+            "has_burned_captions": has_caps,
+            "votes_yes": hits,
             "frames_checked": checked,
-            "model": vlm,
+            "scores": scores,
+            "model": "deterministic_edge_cpu",
             "status": "checked",
         }
 

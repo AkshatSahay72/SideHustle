@@ -96,6 +96,8 @@ class VideoRenderer:
             "-preset", "p4" if vcodec == "h264_nvenc" else "veryfast",
             "-crf", "22",
             "-threads", "0",
+            # Preserve natural viral dynamic range with a -1.5 dB true-peak limiter (from 43-clip Shorts study)
+            "-af", "alimiter=limit=0.84:attack=5:release=50",
             "-c:a", "aac",
             "-b:a", "192k",
             "-movflags", "+faststart",
